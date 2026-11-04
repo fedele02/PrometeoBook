@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getPublicContent } from "@/lib/data";
+import { GOOGLE_TAG_ID } from "@/lib/google-tag";
 
 export const metadata: Metadata = { title: "Privacy", robots: { index: false } };
 
@@ -28,7 +29,9 @@ export default async function PrivacyPage() {
       <p className="mt-3">
         Quando prenoti un tavolo ci comunichi nome, numero di telefono, data, orario, numero di persone ed eventuali note (ad esempio allergie)
         e, solo se lo scegli, giorno e mese del tuo compleanno (vedi sotto).
-        Non usiamo cookie di profilazione né strumenti di tracciamento pubblicitario.
+        {GOOGLE_TAG_ID
+          ? "Questi dati non vengono mai comunicati a Google: i cookie pubblicitari, solo se li accetti, sono descritti più avanti."
+          : "Non usiamo cookie di profilazione né strumenti di tracciamento pubblicitario."}
       </p>
 
       <h2 className={h2}>Perché li usiamo</h2>
@@ -62,12 +65,43 @@ export default async function PrivacyPage() {
 
       {/* da approvare: testo scritto da noi sulla base di cosa fa il sito */}
       <h2 className={h2}>Cookie</h2>
-      <p className="mt-3">
-        Il sito non usa cookie di profilazione, statistiche o strumenti pubblicitari, e non carica contenuti di terze parti che li installino.
-        Per questo non ti chiediamo il consenso. Per comodità il modulo di prenotazione ricorda sul tuo dispositivo il nome, il numero di
-        telefono e i link alle tue prenotazioni, così non devi riscriverli: restano solo nel tuo browser e puoi cancellarli svuotando i dati
-        del sito.
-      </p>
+      {GOOGLE_TAG_ID ? (
+        <>
+          <p className="mt-3">
+            <b className="font-semibold text-cream">Cookie tecnici</b>, senza consenso: il cookie <code>lang</code> ricorda la lingua scelta
+            per il menu e il dispositivo ricorda la tua scelta sui cookie per 6 mesi.
+          </p>
+          <p className="mt-3">
+            <b className="font-semibold text-cream">Cookie pubblicitari di terze parti</b>, solo con il tuo consenso (art. 6.1.a GDPR): il sito
+            carica il tag di Google Ads (Google Ireland Limited) per due finalità che puoi scegliere separatamente con
+            &laquo;Personalizza&raquo;. <i>Misurazione</i>: capire quali prenotazioni arrivano dai nostri annunci (cookie <code>_gcl_au</code> e{" "}
+            <code>_gcl_aw</code> sul nostro dominio, fino a 90 giorni). <i>Annunci personalizzati</i>: mostrarti i nostri annunci su altri siti e
+            app (anche cookie sui domini di Google, come <code>IDE</code>, fino a un anno). Google riceve le pagine visitate, dati tecnici del tuo dispositivo e il fatto che è stata inviata una
+            prenotazione, mai il tuo nome, il telefono o le note; sulle pagine dei link personali (prenotazioni e auguri) il tag non invia
+            nulla. Google può trattare questi dati anche fuori dall&apos;Unione europea e ne è responsabile secondo la{" "}
+            <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener" className="underline underline-offset-4 hover:text-gold">
+              propria informativa
+            </a>
+            .
+          </p>
+          <p className="mt-3">
+            Se rifiuti, chiudi con la X o non scegli, il tag non viene caricato e prenoti allo stesso modo. Puoi cambiare idea quando vuoi con
+            &laquo;Preferenze cookie&raquo; in fondo alla pagina: la revoca vale da quel momento e cancella i cookie sul nostro dominio.
+          </p>
+          <p className="mt-3">
+            Per comodità il modulo di prenotazione ricorda sul tuo dispositivo il nome, il numero di telefono e i link alle tue prenotazioni,
+            così non devi riscriverli: restano solo nel tuo browser e puoi cancellarli svuotando i dati del sito.
+          </p>
+        </>
+      ) : (
+        <p className="mt-3">
+          Il sito non usa cookie di profilazione, statistiche o strumenti pubblicitari, e non carica contenuti di terze parti che li installino:
+          l&apos;unico cookie è quello tecnico <code>lang</code>, che ricorda la lingua scelta per il menu.
+          Per questo non ti chiediamo il consenso. Per comodità il modulo di prenotazione ricorda sul tuo dispositivo il nome, il numero di
+          telefono e i link alle tue prenotazioni, così non devi riscriverli: restano solo nel tuo browser e puoi cancellarli svuotando i dati
+          del sito.
+        </p>
+      )}
       <p className="mt-3">
         La mappa nella pagina è un&apos;immagine ospitata da noi (dati © OpenStreetMap contributors). Il pulsante &laquo;Apri in Google
         Maps&raquo; ti porta sul sito di Google, che da quel momento applica la propria informativa sui cookie.

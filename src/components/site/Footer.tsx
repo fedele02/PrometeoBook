@@ -3,6 +3,7 @@ import { hoursSummary } from "@/lib/time";
 import { telHref } from "@/lib/site";
 import type { Settings } from "@/lib/types";
 import { Emblem, Wordmark } from "../Logo";
+import { CookiePreferencesButton } from "./CookieConsent";
 
 /** Phones get a compact footer (contacts are right above); desktop the full columns. */
 export function Footer({ settings: s }: { settings: Settings }) {
@@ -80,6 +81,7 @@ export function Footer({ settings: s }: { settings: Settings }) {
         <Link href="/privacy" className="py-2 hover:text-cream">
           Privacy
         </Link>
+        <CookiePreferencesButton />
       </div>
     </footer>
   );

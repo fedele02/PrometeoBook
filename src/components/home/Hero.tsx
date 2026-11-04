@@ -31,7 +31,7 @@ export function Hero({ tagline, bookingEnabled, rating }: Props) {
       {/* the lower part, where the text sits, goes almost black */}
       <div className="absolute inset-x-0 bottom-0 h-[72%] bg-gradient-to-t from-ink via-ink/85 to-transparent" />
 
-      <div className="relative mx-auto mt-auto w-full max-w-7xl px-6 pb-[calc(env(safe-area-inset-bottom)+2rem)] md:px-10 md:pb-16">
+      <div data-hero-content className="relative mx-auto mt-auto w-full max-w-7xl px-6 pb-[calc(env(safe-area-inset-bottom)+2rem)] md:px-10 md:pb-16">
         <h1 className="flex w-[min(74vw,480px)] flex-col text-gold [@media(max-height:640px)]:w-[min(60vw,400px)]">
           <span className="sr-only">Prometeo Fine Dining, Matera</span>
           <Emblem className="h-auto w-[19%]" />

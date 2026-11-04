@@ -12,7 +12,14 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
+    // these links carry a private code: the next page must not see it in document.referrer,
+    // where the Google tag would read it (same paths as isPrivatePath in src/lib/google-tag.ts)
+    const privateLinks = ["/prenotazione/:path*", "/p/:path*", "/auguri/:path*"].map((source) => ({
+      source,
+      headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+    }));
     return [
+      ...privateLinks,
       {
         // the staff app's service worker controls the admin path without a trailing slash
         source: "/gestore-prometeo-2026/sw.js",

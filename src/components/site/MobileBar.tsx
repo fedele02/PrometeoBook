@@ -27,6 +27,7 @@ export function MobileBar({ phone, bookingEnabled }: { phone: string; bookingEna
 
   return (
     <div
+      data-mobile-bar={past ? "past" : "idle"} // the cookie banner sits above the bar (globals.css)
       // hidden over the home photo: decided by CSS, not by the pathname (see SiteHeader)
       className={`fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-ink pb-[env(safe-area-inset-bottom)] transition-transform duration-500 md:hidden ${
         past ? "translate-y-0" : "translate-y-0 [body:has([data-hero])_&]:translate-y-full"

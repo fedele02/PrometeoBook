@@ -62,6 +62,9 @@ Body text never below 16 px on mobile; line length ≤ 70 characters.
 - **Photos**: square corners, captions on a bottom scrim; hover zoom ≤ 1.03 inside an overflow mask (no layout shift).
 - **Map** (“Dove siamo”): static dark OpenStreetMap image served by the site (`npm run assets:map`), gold pin drawn in the centre,
   the whole picture links to Google Maps with a `btn-dark` “Apri in Google Maps” on a bottom scrim. Never a Google iframe (third-party cookies).
+- **Cookie banner** (only with a Google tag ID): `ink` panel, full width at the bottom on phones, 28rem card bottom-right on desktop; 15 px text with Informativa and Personalizza inline, a bordered 44 px X top right,
+  then Rifiuta and Accetta as two equal `btn-line` (44 px high) in two columns: never a gold Accept, refusing weighs the same. Personalizza expands two unticked checkboxes and “Salva le scelte”. Not a modal.
+  Phones (`globals.css`, `--cookie-banner-h`): sits above the mobile bar when the bar shows, the hero text moves up so its CTA stays visible, the page gains bottom padding, invisible while typing in a form field. Fade + 16 px slide, 250 ms. Reopened from “Preferenze cookie” in the footer.
 - **Callout** (from their posts): 1 px left rule, bold title, one line of text.
 - **Sheet / modal**: bottom sheet on phones, drag only from the handle.
 - **Promotion (site)**: “−20%” (real minus sign) in `ok-deep`, 12 px bold, under the day number in the calendar and under the time in the slots

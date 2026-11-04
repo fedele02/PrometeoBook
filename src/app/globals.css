@@ -211,6 +211,35 @@
   animation-delay: var(--d, 0ms);
 }
 
+/* very short phones: the tagline gives way while the cookie banner is open, the logo stays clear of the header */
+@media (max-width: 47.999rem) and (max-height: 640px) {
+  body:has(.cookie-banner) [data-hero-content] > p {
+    display: none;
+  }
+}
+
+/* Cookie banner on phones: it must never stop anyone from booking.
+   Its height comes from CookieConsent (--cookie-banner-h, only while it is open). */
+@media (max-width: 47.999rem) {
+  /* whatever is at the bottom of a page can still be scrolled above it */
+  body {
+    padding-bottom: var(--cookie-banner-h, 0px);
+  }
+  /* "Prenota un tavolo" on the photo stays visible above it */
+  [data-hero-content] {
+    padding-bottom: calc(var(--cookie-banner-h, 0px) + env(safe-area-inset-bottom) + 1.5rem);
+  }
+  /* "Chiama" and "Prenota" stay tappable: above the mobile bar whenever the bar is showing */
+  body:has([data-mobile-bar="past"]) .cookie-banner,
+  body:not(:has([data-hero])):has([data-mobile-bar]) .cookie-banner {
+    bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+  /* out of the way while typing in the booking form */
+  body:has(main :is(input:not([type="checkbox"]), textarea, select):focus) .cookie-banner {
+    visibility: hidden;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

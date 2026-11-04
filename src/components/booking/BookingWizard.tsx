@@ -15,6 +15,7 @@ import { Calendar } from "./Calendar";
 import { Choice, ErrorBox, Field, MorePeople, PromoNote, Slots, Title } from "./parts";
 import { downloadIcs } from "./ics";
 import { rememberBooking } from "@/lib/guest-bookings";
+import { trackBookingConversion } from "@/lib/google-tag";
 import { nationalDigits } from "@/lib/phone";
 import { PhoneInput } from "../PhoneInput";
 
@@ -131,6 +132,7 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
           localStorage.setItem(SAVED, JSON.stringify({ name, phone }));
         } catch {}
         if (res.token) rememberBooking({ token: res.token, date: date!, time: time!, people: people! });
+        trackBookingConversion();
         setDoneStatus(res.status);
         setDonePromo(res.promotion);
         setDone(res.token);
