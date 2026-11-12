@@ -103,6 +103,18 @@ export const seedSettings: Settings = {
   // set up by the restaurant in Gestione → Promozioni: no discount or offer is invented here
   promotions: [],
   birthday: { enabled: false, daysBefore: 7, windowDays: 2, offerIt: "", offerEn: "" },
+  // the poster given by the restaurant (WhatsApp image of 2026-11-12), shown from 12 to 19 November:
+  // it goes off at 00:00 of the 20th, the evening of the dinner. Until Gestione → Evento is saved
+  // for the first time this is what the site uses; then the restaurant's own settings take over.
+  event: {
+    enabled: true,
+    title: "Menù Degustazione",
+    details: "Venerdì 20 novembre · ore 20:30 · 50 € a persona",
+    image_url: "/img/evento-menu-degustazione.webp",
+    from: "2026-11-12",
+    to: "2026-11-19",
+    popup: true,
+  },
 };
 
 export const seedCategories: Category[] = [

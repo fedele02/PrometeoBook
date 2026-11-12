@@ -24,6 +24,7 @@ const TEXT = {
   it: {
     body: "Usiamo cookie tecnici e, solo con il tuo consenso, cookie pubblicitari di Google per misurare le prenotazioni dagli annunci e mostrarti i nostri annunci altrove. Con la X continui senza.",
     privacy: "Informativa",
+    notice: "/cookie",
     customize: "Personalizza",
     accept: "Accetta",
     reject: "Rifiuta",
@@ -34,7 +35,8 @@ const TEXT = {
   },
   en: {
     body: "We use technical cookies and, only with your consent, Google advertising cookies to measure bookings from our ads and show you our ads elsewhere. The X continues without them.",
-    privacy: "Privacy notice",
+    privacy: "Cookie notice",
+    notice: "/en/cookie",
     customize: "Customise",
     accept: "Accept",
     reject: "Reject",
@@ -119,7 +121,7 @@ function Banner({ t, onClose, initial }: { t: typeof TEXT.it; onClose: () => voi
       </button>
       <p className="text-[0.9375rem] leading-snug text-cream/80">
         {t.body}{" "}
-        <Link href="/privacy" className={link}>
+        <Link href={t.notice} className={link}>
           {t.privacy}
         </Link>
         {" · "}
@@ -171,11 +173,12 @@ function Banner({ t, onClose, initial }: { t: typeof TEXT.it; onClose: () => voi
 }
 
 /** Footer link: the visitor can change their mind at any time. */
-export function CookiePreferencesButton() {
+export function CookiePreferencesButton({ className = "cursor-pointer py-2 hover:text-cream" }: { className?: string }) {
+  const pathname = usePathname();
   if (!GOOGLE_TAG_ID) return null;
   return (
-    <button type="button" onClick={openPreferences} className="cursor-pointer py-2 hover:text-cream">
-      Preferenze cookie
+    <button type="button" onClick={openPreferences} className={className}>
+      {pathname.startsWith("/en") ? "Cookie preferences" : "Preferenze cookie"}
     </button>
   );
 }

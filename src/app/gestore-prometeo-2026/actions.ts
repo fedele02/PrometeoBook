@@ -12,9 +12,9 @@ import { announce, pendingCount } from "@/lib/events";
 import { DEFAULT_PREFS, DEVICE_COOKIE, pushToDevices } from "@/lib/push";
 import { promotionFor } from "@/lib/promotions";
 import { ADMIN_PATH } from "@/lib/pwa";
-import { adminBookingSchema, birthdaySchema, categorySchema, categoryTextSchema, dishSchema, dishTextSchema, firstError, settingsSchema } from "@/lib/schemas";
+import { adminBookingSchema, birthdaySchema, categorySchema, categoryTextSchema, dishSchema, dishTextSchema, eventSchema, firstError, settingsSchema } from "@/lib/schemas";
 import type { DeclineMessage } from "@/lib/messages";
-import type { BirthdaySettings, Category, Dish, NotifyPrefs, Promotion, PushDevice, Settings, WhatsappKind } from "@/lib/types";
+import type { BirthdaySettings, Category, Dish, EventSettings, NotifyPrefs, Promotion, PushDevice, Settings, WhatsappKind } from "@/lib/types";
 import { sendBookingWhatsapp, type WhatsappOutcome } from "@/lib/whatsapp";
 import { logError } from "@/lib/errors";
 
@@ -193,7 +193,7 @@ export async function saveSettingsAction(input: Settings): Promise<ActionResult>
     const r = repo();
     // promotions and birthdays are edited on their own page: never overwrite them from here
     const current = await r.getSettings();
-    await r.saveSettings({ ...s, promotions: current.promotions, birthday: current.birthday });
+    await r.saveSettings({ ...s, promotions: current.promotions, birthday: current.birthday, event: current.event });
     publish();
   });
 }
@@ -207,6 +207,21 @@ export async function savePromotionsAction(input: { promotions: Promotion[]; bir
   return guarded(async () => {
     const r = repo();
     await r.saveSettings({ ...(await r.getSettings()), promotions, birthday: p.data.birthday });
+    publish();
+  });
+}
+
+/** Gestione → Evento: the poster and the days it is shown, nothing else of the settings. */
+export async function saveEventAction(input: EventSettings): Promise<ActionResult> {
+  await requireAdmin();
+  const p = eventSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: firstError(p.error) };
+  return guarded(async () => {
+    const r = repo();
+    const current = await r.getSettings();
+    // the old poster is deleted from storage once it is replaced or removed
+    if (current.event.image_url && current.event.image_url !== p.data.image_url) await r.deleteImage(current.event.image_url);
+    await r.saveSettings({ ...current, event: p.data });
     publish();
   });
 }

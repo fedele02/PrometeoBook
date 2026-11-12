@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getPublicContent } from "@/lib/data";
 import { localizeMenu, MENU_PATH, MENU_TEXT, type Lang } from "@/lib/i18n";
+import { EventBanner } from "@/components/event/EventBanner";
 import { MotionProvider } from "@/components/motion/Reveal";
 import { Emblem, Ornament, Wordmark } from "@/components/Logo";
 import { LangSwitch } from "./LangSwitch";
@@ -24,6 +25,8 @@ export async function SiteMenu({ lang }: { lang: Lang }) {
         <p className="mt-5 font-serif text-xl italic text-cream/80">{t.subtitle}</p>
         <LangSwitch lang={lang} hrefs={siteLinks} className="mt-5" />
       </section>
+
+      {settings.event.enabled && settings.event.image_url && <EventBanner event={settings.event} lang={lang} bookingEnabled={settings.booking.enabled} />}
 
       {menu.categories.length ? (
         <MenuView categories={menu.categories} dishes={menu.dishes} lang={lang} />

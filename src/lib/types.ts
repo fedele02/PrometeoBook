@@ -78,6 +78,27 @@ export type Settings = {
   promotions: Promotion[];
   /** WhatsApp birthday wishes with an offer, to guests who agreed (Gestione → Promozioni) */
   birthday: BirthdaySettings;
+  /** a special evening or weekly offer shown as a poster: popup on the home page and above the /menu (Gestione → Evento) */
+  event: EventSettings;
+};
+
+/**
+ * The poster of an event, shown only from `from` to `to` (dates included, Rome time).
+ * Text is optional: the poster itself says everything, the guest can zoom it to read.
+ */
+export type EventSettings = {
+  enabled: boolean;
+  /** e.g. "Menù Degustazione" */
+  title: string;
+  /** one line under the title, e.g. "Venerdì 20 novembre · ore 20:30 · 50 € a persona" */
+  details: string;
+  /** the poster */
+  image_url: string;
+  /** "YYYY-MM-DD": first and last day the poster is visible, both included */
+  from: string;
+  to: string;
+  /** also open it as a popup when someone enters the site (closable, once per visit) */
+  popup: boolean;
 };
 
 /**

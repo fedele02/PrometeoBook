@@ -222,3 +222,17 @@ export const IconGift = (p: P) => (
     <path d="M12 8c-1.5-3.5-5.5-4-5.5-1.5S10 8 12 8zM12 8c1.5-3.5 5.5-4 5.5-1.5S14 8 12 8z" />
   </svg>
 );
+/** magnifier with a plus: the poster can be enlarged */
+export const IconZoom = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="10.5" cy="10.5" r="6.5" />
+    <path d="m15.5 15.5 5 5M10.5 7.5v6M7.5 10.5h6" />
+  </svg>
+);
+/** magnifier with a minus */
+export const IconZoomOut = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="10.5" cy="10.5" r="6.5" />
+    <path d="m15.5 15.5 5 5M7.5 10.5h6" />
+  </svg>
+);

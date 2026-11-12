@@ -13,9 +13,19 @@ function remember(l: Lang) {
 }
 
 /** "IT · EN": remembers the choice, so the QR page stops guessing from the phone's language. */
-export function LangSwitch({ lang, hrefs, className = "" }: { lang: Lang; hrefs: Record<Lang, string>; className?: string }) {
+export function LangSwitch({
+  lang,
+  hrefs,
+  label,
+  className = "",
+}: {
+  lang: Lang;
+  hrefs: Record<Lang, string>;
+  label?: string;
+  className?: string;
+}) {
   return (
-    <nav aria-label={MENU_TEXT[lang].language} className={`flex items-center justify-center gap-1 ${className}`}>
+    <nav aria-label={label ?? MENU_TEXT[lang].language} className={`flex items-center justify-center gap-1 ${className}`}>
       {(Object.keys(LABEL) as Lang[]).map((l, i) => (
         <span key={l} className="flex items-center gap-1">
           {i > 0 && <span className="text-cream/30" aria-hidden="true">·</span>}

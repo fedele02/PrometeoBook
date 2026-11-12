@@ -1,31 +1,31 @@
-# Graph Report - PrometeoBook  (2026-10-28)
+# Graph Report - PrometeoBook  (2026-11-02)
 
 ## Corpus Check
-- 131 files · ~79,821 words
+- 138 files · ~83,263 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 6 file(s) not represented in the graph (top: (none) 3, .example 1, .ico 1)
 
 ## Summary
-- 1003 nodes · 3147 edges · 47 communities (28 shown, 19 thin omitted)
-- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 81 edges (avg confidence: 0.86)
+- 1050 nodes · 3277 edges · 59 communities (40 shown, 19 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 82 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b8184412`
+- Built from commit: `21261a7a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - index.ts
-- next
-- NotificationsPanel.tsx
-- gestore-prometeo-2026/actions.ts
+- Emblem
+- pwa.ts
+- CookieConsent.tsx
 - whatsapp.ts
 - README - Prometeo Fine Dining sito web
 - BookingWizard.tsx
 - package.json
-- PromotionsManager.tsx
-- auth.ts
+- messages.ts
+- gestore-prometeo-2026/actions.ts
 - compilerOptions
 - Prometeo Gestione Staff Web App
 - 2026-10-13_app-gestione.sql
@@ -33,8 +33,8 @@
 - postcss.config.mjs
 - vercel.json
 - Messaggi WhatsApp da far approvare a Meta
-- BookingsBoard.tsx
-- Icons.tsx
+- time.ts
+- PromotionsManager.tsx
 - logError
 - instrumentation-client.ts
 - 2026-10-15_error-logs.sql
@@ -45,34 +45,46 @@
 - 2026-10-25_promozioni-compleanni.sql
 - eslint.config.mjs
 - types.ts
-- schemas.ts
+- MenuPages.tsx
 - events.ts
-- errori/page.tsx
-- push.ts
+- prenota/actions.ts
+- auguri/[code]/page.tsx
+- MenuView.tsx
+- pwa.tsx
+- (site)/page.tsx
+- next
+- clienti/page.tsx
+- birthday.ts
+- templates.ts
+- make-map.ts
+- NotificationsPanel.tsx
+- (panel)/layout.tsx
+- GuestBookingSection.tsx
+- AdminNav.tsx
 
 ## God Nodes (most connected - your core abstractions)
-1. `next` - 51 edges
-2. `BookingWizard()` - 40 edges
+1. `next` - 56 edges
+2. `BookingWizard()` - 41 edges
 3. `formatDateLong()` - 39 edges
-4. `logError()` - 37 edges
-5. `base()` - 37 edges
+4. `base()` - 37 edges
+5. `logError()` - 37 edges
 6. `README - Prometeo Fine Dining sito web` - 37 edges
-7. `react` - 31 edges
+7. `react` - 32 edges
 8. `romeNow()` - 29 edges
 9. `addDays()` - 26 edges
-10. `Settings` - 25 edges
+10. `telHref()` - 25 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Design pre-delivery checklist` --semantically_similar_to--> `Pre-Delivery Checks (typecheck, lint, build, mobile 320-430px)`  [INFERRED] [semantically similar]
   design-system/prometeo-fine-dining/MASTER.md → CLAUDE.md
 - `Design pre-delivery checklist` --semantically_similar_to--> `No invented content rule`  [INFERRED] [semantically similar]
   design-system/prometeo-fine-dining/MASTER.md → CLAUDE.md
+- `createTemplates()` --calls--> `createRequest()`  [EXTRACTED]
+  scripts/whatsapp.ts → src/lib/whatsapp/templates.ts
+- `test()` --calls--> `sendComponents()`  [EXTRACTED]
+  scripts/whatsapp.ts → src/lib/whatsapp/templates.ts
 - `test()` --calls--> `toE164()`  [EXTRACTED]
   scripts/whatsapp.ts → src/lib/whatsapp/ycloud.ts
-- `Prometeo Fine Dining Website` --references--> `Motion Rules (fade+slide-up, stagger, reducedMotion user)`  [EXTRACTED]
-  README.md → design-system/prometeo-fine-dining/MASTER.md
-- `App icon (logo + GESTIONE, Penpot export)` --conceptually_related_to--> `Prometeo Gestione staff app (installable PWA)`  [INFERRED]
-  design-system/prometeo-fine-dining/MASTER.md → README.md
 
 ## Import Cycles
 - None detected.
@@ -84,47 +96,47 @@
 - **Prometeo Gestione staff app UI** — design_system_prometeo_fine_dining_master_staff_app_design, design_system_prometeo_fine_dining_master_request_card, design_system_prometeo_fine_dining_master_timeline_in_sala, design_system_prometeo_fine_dining_master_whatsapp_status_ui, design_system_prometeo_fine_dining_master_app_icon [EXTRACTED 1.00]
 - **Booking request lifecycle (request, staff decision, WhatsApp reply, customer edit)** — readme_booking_flow, readme_booking_states, readme_accept_reject_flow, readme_whatsapp_ycloud, readme_customer_booking_page, readme_create_booking_function [INFERRED 0.85]
 
-## Communities (47 total, 19 thin omitted)
+## Communities (59 total, 19 thin omitted)
 
 ### Community 0 - "index.ts"
-Cohesion: 0.05
-Nodes (88): POST(), created, CustomersPage(), daysBetween(), Detail(), metadata, NotFound(), plural() (+80 more)
+Cohesion: 0.11
+Nodes (26): POST(), metadata, SettingsPage(), WhatsappMessage, advances(), alertStaff(), explain(), handleWebhookEvent() (+18 more)
 
-### Community 1 - "next"
-Cohesion: 0.05
-Nodes (59): nextConfig, next, cinzel, cormorant, hanken, metadata, viewport, NotFound() (+51 more)
+### Community 1 - "Emblem"
+Cohesion: 0.18
+Nodes (14): NotFound(), SiteLayout(), Hero(), Props, IconArrow(), IconStar(), Emblem(), Wordmark() (+6 more)
 
-### Community 2 - "NotificationsPanel.tsx"
-Cohesion: 0.05
-Nodes (66): icons(), OUT, png(), splashes(), png(), sizes, tiles, tx0 (+58 more)
+### Community 2 - "pwa.ts"
+Cohesion: 0.19
+Nodes (15): icons(), OUT, png(), splashes(), AdminRootLayout(), metadata, viewport, PwaClient() (+7 more)
 
-### Community 3 - "gestore-prometeo-2026/actions.ts"
-Cohesion: 0.24
-Nodes (19): applyTranslationsAction(), cookieOpts, declineSchema, deleteCategoryAction(), deleteDishAction(), deviceSchema, guarded(), KIND_OF (+11 more)
+### Community 3 - "CookieConsent.tsx"
+Cohesion: 0.19
+Nodes (18): metadata, CookieConsent(), TEXT, arePreferencesOpen(), clearGoogleCookies(), CookieChoice, GOOGLE_TAG_ID, isPrivatePath() (+10 more)
 
 ### Community 4 - "whatsapp.ts"
-Cohesion: 0.10
-Nodes (39): bad(), check(), [command = "check", arg], commands, createTemplates(), createWebhook(), deleteTemplate(), die() (+31 more)
+Cohesion: 0.19
+Nodes (22): bad(), check(), [command = "check", arg], commands, createTemplates(), createWebhook(), deleteTemplate(), die() (+14 more)
 
 ### Community 5 - "README - Prometeo Fine Dining sito web"
 Cohesion: 0.06
-Nodes (54): AGENTS.md, Data model chain (types.ts -> schemas.ts -> seed.ts -> admin forms), Graphify Update Workflow, graphify knowledge graph workflow, Pre-Delivery Checks (typecheck, lint, build, mobile 320-430px), Design System MASTER - Prometeo Fine Dining, App icon (logo + GESTIONE, Penpot export), Color Tokens (ink, ink-2, ink-3, cream, gold, gold-deep, paper, ember) (+46 more)
+Nodes (59): AGENTS.md, Data model chain (types.ts -> schemas.ts -> seed.ts -> admin forms), Graphify Update Workflow, graphify knowledge graph workflow, Pre-Delivery Checks (typecheck, lint, build, mobile 320-430px), Design System MASTER - Prometeo Fine Dining, App icon (logo + GESTIONE, Penpot export), Color Tokens (ink, ink-2, ink-3, cream, gold, gold-deep, paper, ember) (+51 more)
 
 ### Community 6 - "BookingWizard.tsx"
 Cohesion: 0.06
-Nodes (78): BirthdayLinkPage(), metadata, metadata, ShortLinkPage(), Availability, birthdayBookingSchema, BookingInput, BookingResult (+70 more)
+Nodes (101): acceptBookingAction(), answer(), AnswerResult, cancelBookingAction(), declineBookingAction(), deleteBookingAction(), Detail(), Availability (+93 more)
 
 ### Community 7 - "package.json"
-Cohesion: 0.14
-Nodes (13): name, private, version, motion, react-dom, tailwindcss, @tailwindcss/postcss, @types/node (+5 more)
-
-### Community 8 - "PromotionsManager.tsx"
 Cohesion: 0.13
-Nodes (35): blank(), Chip(), Editor(), monthCells(), MonthHeader(), monthStart(), Overview(), PERCENTS (+27 more)
+Nodes (14): name, private, version, motion, react-dom, tailwindcss, @tailwindcss/postcss, @types/node (+6 more)
 
-### Community 9 - "auth.ts"
-Cohesion: 0.11
-Nodes (28): @supabase/ssr, @supabase/supabase-js, db, force, steps, loginAction(), LoginPage(), metadata (+20 more)
+### Community 8 - "messages.ts"
+Cohesion: 0.13
+Nodes (21): BirthdayCard(), address(), birthdayLink(), birthdayOffer(), birthdayText(), birthdayTooLong(), birthdayValues(), bothDates() (+13 more)
+
+### Community 9 - "gestore-prometeo-2026/actions.ts"
+Cohesion: 0.06
+Nodes (66): @supabase/ssr, @supabase/supabase-js, zod, ActionResult, applyTranslationsAction(), clearErrorLogsAction(), cookieOpts, createBookingAction() (+58 more)
 
 ### Community 10 - "compilerOptions"
 Cohesion: 0.11
@@ -146,17 +158,17 @@ Nodes (3): crons, regions, $schema
 Cohesion: 0.22
 Nodes (8): 1. Richiesta ricevuta, 2. Prenotazione confermata, 3. Richiesta non accettata, 4. Prenotazione annullata, 5. Auguri di compleanno, Che cosa finisce al posto delle variabili, Come farli convalidare, Messaggi WhatsApp da far approvare a Meta
 
-### Community 21 - "BookingsBoard.tsx"
-Cohesion: 0.08
-Nodes (60): cancelBookingAction(), deleteBookingAction(), BookingsPage(), metadata, metadata, RequestsPage(), checkSlot(), BookingsBoard() (+52 more)
+### Community 21 - "time.ts"
+Cohesion: 0.09
+Nodes (51): BookingsPage(), metadata, metadata, RequestsPage(), DayChip, Row, RequestDay, Calendar() (+43 more)
 
-### Community 23 - "Icons.tsx"
-Cohesion: 0.06
-Nodes (91): qrcode, react, acceptBookingAction(), answer(), AnswerResult, declineBookingAction(), uploadImageAction(), AdminMenuPage() (+83 more)
+### Community 23 - "PromotionsManager.tsx"
+Cohesion: 0.05
+Nodes (94): qrcode, react, removeBirthdayAction(), uploadImageAction(), AdminMenuPage(), metadata, ImagePicker(), shrink() (+86 more)
 
 ### Community 24 - "logError"
-Cohesion: 0.18
-Nodes (11): GET(), GET(), hits, POST(), tooMany(), onRequestError(), cut(), describe() (+3 more)
+Cohesion: 0.16
+Nodes (16): GET(), GET(), hits, POST(), tooMany(), metadata, PromotionsPage(), onRequestError() (+8 more)
 
 ### Community 27 - "PhoneInput.tsx"
 Cohesion: 0.20
@@ -179,44 +191,92 @@ Cohesion: 0.50
 Nodes (3): eslintConfig, eslint, eslint-config-next
 
 ### Community 34 - "types.ts"
-Cohesion: 0.14
-Nodes (13): BirthdaySettings, BookingChange, BookingSettings, Closure, DayHours, GuestChange, MenuData, NewBooking (+5 more)
+Cohesion: 0.08
+Nodes (24): db, force, steps, STATUS, lunchDinner, seedCategories, seedDishes, seedSettings (+16 more)
 
-### Community 40 - "schemas.ts"
-Cohesion: 0.12
-Nodes (15): zod, adminBookingSchema, birthdaySchema, categorySchema, categoryTextSchema, day, dishSchema, dishTextSchema (+7 more)
+### Community 40 - "MenuPages.tsx"
+Cohesion: 0.16
+Nodes (16): EnglishMenuPage(), metadata, MenuPage(), metadata, EnglishTableMenuPage(), metadata, metadata, TableMenuPage() (+8 more)
 
 ### Community 41 - "events.ts"
+Cohesion: 0.15
+Nodes (21): server-only, metadata, NotificationsPage(), announce(), BookingEvent, clip(), currentDevice(), describe() (+13 more)
+
+### Community 42 - "prenota/actions.ts"
+Cohesion: 0.17
+Nodes (18): birthdayBookingSchema, BookingInput, BookingResult, bookingSchema, changeMyBooking(), changeSchema, checkSlot(), fullMessage() (+10 more)
+
+### Community 43 - "auguri/[code]/page.tsx"
 Cohesion: 0.20
-Nodes (14): server-only, createBookingAction(), announce(), BookingEvent, clip(), currentDevice(), describe(), guests() (+6 more)
+Nodes (15): BirthdayLinkPage(), metadata, metadata, ShortLinkPage(), birthdayLabel(), offerValidity(), blocked(), clientIp() (+7 more)
 
-### Community 42 - "errori/page.tsx"
+### Community 47 - "MenuView.tsx"
+Cohesion: 0.27
+Nodes (13): DishSheet(), DishRow(), matches(), MenuView(), allergenName(), ALLERGENS, DISH_TAGS, tagLabel() (+5 more)
+
+### Community 48 - "pwa.tsx"
+Cohesion: 0.24
+Nodes (16): registerDeviceAction(), detectPlatform(), deviceLabel(), emit(), envSnapshot(), InstallEvent, isStandalone(), keyToBytes() (+8 more)
+
+### Community 49 - "(site)/page.tsx"
+Cohesion: 0.22
+Nodes (14): HomePage(), JsonLd(), PERCORSO, Photo(), splitQuote(), Course, Percorso(), IconPin() (+6 more)
+
+### Community 50 - "next"
+Cohesion: 0.15
+Nodes (9): nextConfig, next, LABEL, remember(), LANG_COOKIE, SITE_URL, config, proxy() (+1 more)
+
+### Community 51 - "clienti/page.tsx"
 Cohesion: 0.23
-Nodes (12): ActionResult, clearErrorLogsAction(), testErrorLogAction(), Entry(), ErrorLogPage(), metadata, SOURCE, when (+4 more)
+Nodes (14): created, CustomersPage(), daysBetween(), metadata, NotFound(), plural(), UpcomingBirthdays(), when() (+6 more)
 
-### Community 43 - "push.ts"
-Cohesion: 0.29
-Nodes (9): web-push, metadata, NotificationsPage(), configure(), DEFAULT_PREFS, DEVICE_COOKIE, isPushEnabled(), pushToDevices() (+1 more)
+### Community 52 - "birthday.ts"
+Cohesion: 0.19
+Nodes (13): BIRTHDAY_CONSENT, BIRTHDAY_KEEP_MONTHS, DAYS_IN, dueOccurrence(), enDay(), isLeap(), itArt(), itLong() (+5 more)
+
+### Community 53 - "templates.ts"
+Cohesion: 0.23
+Nodes (12): ALL_TEMPLATES, buttonUrl(), cleanParam(), createRequest(), fill(), filledBody(), renderMessage(), SAMPLE (+4 more)
+
+### Community 54 - "make-map.ts"
+Cohesion: 0.17
+Nodes (7): png(), sizes, tiles, tx0, tx1, ty0, ty1
+
+### Community 55 - "NotificationsPanel.tsx"
+Cohesion: 0.27
+Nodes (12): removeDeviceAction(), testPushAction(), updateDevicePrefsAction(), Device, GROUPS, InstallSteps(), NotificationsPanel(), PushControls() (+4 more)
+
+### Community 56 - "(panel)/layout.tsx"
+Cohesion: 0.32
+Nodes (10): PanelLayout(), InstallBanner(), noop(), readDismissed(), AppBadge(), ToastProvider(), IconClose(), IconShare() (+2 more)
+
+### Community 57 - "GuestBookingSection.tsx"
+Cohesion: 0.33
+Nodes (6): cancelMyBooking(), GuestBookingPage(), metadata, GuestBookingSection(), birthdayDatesFor(), guestCanManage()
+
+### Community 58 - "AdminNav.tsx"
+Cohesion: 0.39
+Nodes (7): logoutAction(), AdminNav(), Count(), ITEMS, IconBug(), IconHome(), IconLogout()
 
 ## Knowledge Gaps
-- **223 isolated node(s):** `metadata`, `KIND_OF`, `declineSchema`, `deviceSchema`, `cookieOpts` (+218 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 280 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **14 isolated node(s):** `react-dom`, `@tailwindcss/postcss`, `@types/node`, `@types/qrcode`, `@types/react` (+9 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 290 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **19 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `next` connect `next` to `index.ts`, `NotificationsPanel.tsx`, `gestore-prometeo-2026/actions.ts`, `BookingWizard.tsx`, `package.json`, `PromotionsManager.tsx`, `auth.ts`, `errori/page.tsx`, `push.ts`, `events.ts`, `BookingsBoard.tsx`, `Icons.tsx`, `logError`?**
-  _High betweenness centrality (0.192) - this node is a cross-community bridge._
+- **Why does `next` connect `next` to `Emblem`, `pwa.ts`, `CookieConsent.tsx`, `README - Prometeo Fine Dining sito web`, `BookingWizard.tsx`, `package.json`, `gestore-prometeo-2026/actions.ts`, `PromotionsManager.tsx`, `logError`, `MenuPages.tsx`, `events.ts`, `prenota/actions.ts`, `auguri/[code]/page.tsx`, `MenuView.tsx`, `pwa.tsx`, `(site)/page.tsx`, `clienti/page.tsx`, `NotificationsPanel.tsx`, `(panel)/layout.tsx`, `GuestBookingSection.tsx`, `AdminNav.tsx`?**
+  _High betweenness centrality (0.183) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `BookingWizard()` (e.g. with `IconCalendar()` and `IconClock()`) actually correct?**
   _`BookingWizard()` has 3 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `metadata`, `KIND_OF`, `declineSchema` to the rest of the system?**
-  _223 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **What connects `react-dom`, `@tailwindcss/postcss`, `@types/node` to the rest of the system?**
+  _14 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `index.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.050917336631622345 - nodes in this community are weakly interconnected._
-- **Why does `src/app/globals.css (@theme tokens)` connect `README - Prometeo Fine Dining sito web` to `next`?**
-  _High betweenness centrality (0.122) - this node is a cross-community bridge._
-- **Should `next` be split into smaller, more focused modules?**
-  _Cohesion score 0.05329593267882188 - nodes in this community are weakly interconnected._
-- **Should `NotificationsPanel.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.050617283950617285 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.11290322580645161 - nodes in this community are weakly interconnected._
+- **Should `README - Prometeo Fine Dining sito web` be split into smaller, more focused modules?**
+  _Cohesion score 0.055135135135135134 - nodes in this community are weakly interconnected._
+- **Should `BookingWizard.tsx` be split into smaller, more focused modules?**
+  _Cohesion score 0.062186855290303565 - nodes in this community are weakly interconnected._
+- **Should `package.json` be split into smaller, more focused modules?**
+  _Cohesion score 0.13333333333333333 - nodes in this community are weakly interconnected._

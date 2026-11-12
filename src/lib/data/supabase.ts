@@ -34,7 +34,7 @@ export function supabaseRepo(): Repo {
       const res = await db.from("settings").select("data").eq("id", 1).maybeSingle();
       if (res.error) throw new Error(res.error.message);
       const s = (res.data?.data ?? {}) as Partial<Settings>;
-      return { ...seedSettings, ...s, booking: { ...seedSettings.booking, ...s.booking }, birthday: { ...seedSettings.birthday, ...s.birthday } };
+      return { ...seedSettings, ...s, booking: { ...seedSettings.booking, ...s.booking }, birthday: { ...seedSettings.birthday, ...s.birthday }, event: { ...seedSettings.event, ...s.event } };
     },
     async saveSettings(s) {
       check(await db.from("settings").upsert({ id: 1, data: s, updated_at: new Date().toISOString() }));

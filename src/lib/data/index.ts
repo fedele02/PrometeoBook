@@ -1,5 +1,6 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
+import { seedSettings } from "../seed";
 import { isSupabaseEnabled } from "../supabase/env";
 import { localRepo } from "./local";
 import type { Repo } from "./repo";
@@ -19,7 +20,8 @@ export const getPublicContent = unstable_cache(
   async () => {
     const r = repo();
     const [settings, menu] = await Promise.all([r.getSettings(), r.getMenu()]);
-    return { settings, menu };
+    // the cache can still hold settings saved before a field existed: defaults fill the gap
+    return { settings: { ...settings, event: { ...seedSettings.event, ...settings.event } }, menu };
   },
   ["public-content"],
   { tags: [CONTENT_TAG], revalidate: 3600 },

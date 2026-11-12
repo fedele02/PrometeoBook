@@ -31,7 +31,7 @@ async function read(): Promise<Db> {
   try {
     const db = JSON.parse(await fs.readFile(DB_FILE, "utf8")) as Db;
     // settings added in later versions get their defaults
-    db.settings = { ...seedSettings, ...db.settings, booking: { ...seedSettings.booking, ...db.settings.booking }, birthday: { ...seedSettings.birthday, ...db.settings.birthday } };
+    db.settings = { ...seedSettings, ...db.settings, booking: { ...seedSettings.booking, ...db.settings.booking }, birthday: { ...seedSettings.birthday, ...db.settings.birthday }, event: { ...seedSettings.event, ...db.settings.event } };
     db.devices ??= [];
     db.whatsapp ??= [];
     db.errors ??= [];

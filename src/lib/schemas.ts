@@ -49,7 +49,22 @@ export const settingsSchema = z.object({
   announcement: z.object({ enabled: z.boolean(), text: text(200) }),
   promotions: z.array(z.lazy(() => promotionSchema)).max(50),
   birthday: z.lazy(() => birthdaySchema),
+  event: z.lazy(() => eventSchema),
 });
+
+export const eventSchema = z
+  .object({
+    enabled: z.boolean(),
+    title: text(80),
+    details: text(120),
+    image_url: z.string().max(500),
+    from: z.union([z.literal(""), ymd]),
+    to: z.union([z.literal(""), ymd]),
+    popup: z.boolean(),
+  })
+  .refine((e) => !e.enabled || e.image_url !== "", { message: "Carica la locandina prima di pubblicare", path: ["image_url"] })
+  .refine((e) => !e.enabled || (e.from !== "" && e.to !== ""), { message: "Scegli il primo e l'ultimo giorno", path: ["from"] })
+  .refine((e) => e.from === "" || e.to === "" || e.from <= e.to, { message: "Il primo giorno viene dopo l'ultimo", path: ["from"] });
 
 export const promotionSchema = z
   .object({
@@ -141,6 +156,10 @@ const FIELD_NAMES: Record<string, string> = {
   announcement: "Avviso",
   promotions: "Promozioni",
   birthday: "Compleanni",
+  event: "Evento",
+  image_url: "Locandina",
+  title: "Titolo",
+  details: "Dettagli",
   percent: "Sconto",
   from: "Dal giorno",
   to: "Al giorno",

@@ -65,6 +65,7 @@ Body text never below 16 px on mobile; line length ≤ 70 characters.
 - **Cookie banner** (only with a Google tag ID): `ink` panel, full width at the bottom on phones, 28rem card bottom-right on desktop; 15 px text with Informativa and Personalizza inline, a bordered 44 px X top right,
   then Rifiuta and Accetta as two equal `btn-line` (44 px high) in two columns: never a gold Accept, refusing weighs the same. Personalizza expands two unticked checkboxes and “Salva le scelte”. Not a modal.
   Phones (`globals.css`, `--cookie-banner-h`): sits above the mobile bar when the bar shows, the hero text moves up so its CTA stays visible, the page gains bottom padding, invisible while typing in a form field. Fade + 16 px slide, 250 ms. Reopened from “Preferenze cookie” in the footer.
+- **Legal pages** (`/privacy`, `/cookie`, also under `/en`): 42rem reading column on `ink`, gold label, Cinzel title, IT · EN switch left-aligned under the title; cookies as a list with hairline separators (name in `code`, purpose, muted duration), never a wide table.
 - **Callout** (from their posts): 1 px left rule, bold title, one line of text.
 - **Sheet / modal**: bottom sheet on phones, drag only from the handle.
 - **Promotion (site)**: “−20%” (real minus sign) in `ok-deep`, 12 px bold, under the day number in the calendar and under the time in the slots
@@ -80,6 +81,8 @@ Body text never below 16 px on mobile; line length ≤ 70 characters.
   the day step as 2-column date chips (“il tuo compleanno” under the birthday; a closed birthday stays in the grid, disabled, labelled “chiuso”, with a line above explaining it), no promo badges or promo callouts, phone read-only,
   and a callout with `gold-deep` left rule: “La tua offerta di compleanno”, the offer and its full terms (days, one booking, availability and confirmation, ID, not combinable, no cash). Under the title, one muted line with the offer and its days.
   Staff app: `BirthdayChip` (“Compleanno”, `gold/15`) in the row and `BirthdayLine` (offer + “prima verificare un documento”) when open.
+
+- **Event poster** (`src/components/event/`): the poster is the content, never cropped. Banner above the menu: poster thumbnail (9.5–16 rem) beside label, title, details and two buttons (`btn-gold` “Ingrandisci”, `btn-line` “Prenota”), 1 px `gold/30` border on `ink-2`. Popup (z 65): the poster at its own ratio, close X 44 px, same two buttons; once per visit, home only, after the cookie choice. Zoom view (z 70): full screen on `black/95`, 1× fits the whole poster, pinch / double tap / +− (up to 5×) / drag; every poster carries a “Tocca per ingrandire” pill so the zoom is discoverable. Visibility is checked in the browser with the Rome date (pages are cached).
 
 ## Staff app “Prometeo Gestione” (`/gestore-prometeo-2026`)
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logoutAction } from "@/app/gestore-prometeo-2026/actions";
 import { ADMIN_PATH } from "@/lib/pwa";
-import { IconBell, IconBug, IconCalendar, IconHome, IconInbox, IconLogout, IconMenu, IconStore, IconTag, IconUser } from "../Icons";
+import { IconBell, IconBug, IconCalendar, IconHome, IconImage, IconInbox, IconLogout, IconMenu, IconStore, IconTag, IconUser } from "../Icons";
 import { Emblem, Wordmark } from "../Logo";
 
 const ITEMS = [
@@ -34,6 +34,7 @@ export function AdminNav({ email, pending, showErrors }: { email: string; pendin
   const notifyActive = pathname.startsWith(`${ADMIN_PATH}/notifiche`);
   const errorsActive = pathname.startsWith(`${ADMIN_PATH}/errori`);
   const promoActive = pathname.startsWith(`${ADMIN_PATH}/locale/promozioni`);
+  const eventActive = pathname.startsWith(`${ADMIN_PATH}/locale/evento`);
 
   return (
     <>
@@ -53,7 +54,7 @@ export function AdminNav({ email, pending, showErrors }: { email: string; pendin
               <Link
                 key={it.href}
                 href={it.href}
-                aria-current={on && !(promoActive && it.href.endsWith("/locale")) ? "page" : undefined}
+                aria-current={on && !((promoActive || eventActive) && it.href.endsWith("/locale")) ? "page" : undefined}
                 className={`flex items-center gap-3 rounded-xl px-3 py-3 font-semibold transition-colors ${
                   on ? "bg-gold/15 text-gold-light" : "text-cream/70 hover:bg-white/5 hover:text-cream"
                 }`}
@@ -73,6 +74,15 @@ export function AdminNav({ email, pending, showErrors }: { email: string; pendin
             }`}
           >
             <IconTag className="h-4 w-4" /> Promozioni
+          </Link>
+          <Link
+            href={`${ADMIN_PATH}/locale/evento`}
+            aria-current={eventActive ? "page" : undefined}
+            className={`ml-4 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${
+              eventActive ? "text-gold-light" : "text-cream/60 hover:bg-white/5 hover:text-cream"
+            }`}
+          >
+            <IconImage className="h-4 w-4" /> Evento
           </Link>
           <Link
             href={`${ADMIN_PATH}/notifiche`}

@@ -124,7 +124,7 @@ Il numero sull'icona dell'app (dove il sistema lo supporta) e sulla scheda *Rich
 | **Richieste** | tutte le richieste da confermare, raggruppate per giorno, filtri Tutte / Oggi / Prossimi giorni |
 | **Clienti** | storico per numero di telefono: prenotazioni, coperti, annullate o rifiutate, date; **Compleanni in arrivo** (30 giorni: auguri inviati o “Invia a mano”); nella scheda del cliente il compleanno con “Togli dagli auguri” |
 | **Menu** | categorie e piatti: foto (ridimensionate nel browser, anche scattate dal telefono), descrizione, prezzo, allergeni UE, vegetariano/vegano/senza glutine, “firma dello chef” (in home), nascondi, esaurito, ordine |
-| **Locale e orari** | in cima il link a **Promozioni** (vedi sotto); avviso in cima al sito, orari con più turni, chiusure straordinarie, regole prenotazioni (coperti per servizio, conferma automatica fino a N persone, intervallo, preavviso), contatti, testi, recensioni |
+| **Locale e orari** | in cima i link a **Promozioni** e **Evento in evidenza** (vedi sotto); avviso in cima al sito, orari con più turni, chiusure straordinarie, regole prenotazioni (coperti per servizio, conferma automatica fino a N persone, intervallo, preavviso), contatti, testi, recensioni |
 | **Notifiche e app** | installazione, notifiche su questo dispositivo, cosa ricevere, dispositivi collegati, notifica di prova, esci |
 | **Log errori** | solo per chi entra con un'email che inizia per `debiasi` (sviluppatore): ogni errore del sito e di Gestione — server (pagine, API, azioni, proxy), browser dei visitatori, errori gestiti (notifiche, WhatsApp, email, foto) — con percorso, dettagli e stack; filtro per tipo, errore di prova, svuota. Si cancellano da soli dopo 30 giorni (cron giornaliero). Non salva mai cookie, password o dati dei moduli |
 
@@ -173,9 +173,18 @@ Da **Gestione → Menu → Traduzione inglese**. Il riquadro mostra quanti testi
 
 **Controlla** mostra tutto il menu con italiano e inglese affiancati (filtri *Da tradurre* / *Da rivedere*) e un tasto **Modifica** su ogni voce; **Apri il menu in inglese sul sito** apre `/en/menu` in una nuova scheda.
 
-**Il menu inglese per i clienti**: `/en/menu` (sito) e `/en/qr` (tavolo), con il selettore **IT · EN** sotto il titolo; dove manca la traduzione si vede l'italiano. Il **QR stampato resta uno solo** (`/qr`): chi lo apre con il telefono in un'altra lingua va da solo su `/en/qr` (`src/proxy.ts`, dall'intestazione *Accept-Language*), e la scelta fatta col selettore viene ricordata (cookie `lang`). Allergeni ed etichette (vegetariano, piccante…) sono tradotti nel codice (`src/lib/catalog.ts`), i testi fissi delle pagine del menu in `src/lib/i18n.ts`. Per ora intestazione, piè di pagina e prenotazione del sito restano in italiano.
+**Il menu inglese per i clienti**: `/en/menu` (sito) e `/en/qr` (tavolo), con il selettore **IT · EN** sotto il titolo; dove manca la traduzione si vede l'italiano. Il **QR stampato resta uno solo** (`/qr`): chi lo apre con il telefono in un'altra lingua va da solo su `/en/qr` (`src/proxy.ts`, dall'intestazione *Accept-Language*), e la scelta fatta col selettore viene ricordata (cookie `lang`). Allergeni ed etichette (vegetariano, piccante…) sono tradotti nel codice (`src/lib/catalog.ts`), i testi fissi delle pagine del menu in `src/lib/i18n.ts`. Sono in inglese anche le informative `/en/privacy` e `/en/cookie`, con lo stesso selettore; per ora intestazione, gran parte del piè di pagina e prenotazione del sito restano in italiano.
 
 L'import scrive **solo** i testi inglesi: prezzi, allergeni, foto e testi italiani non vengono mai toccati, e il server ricontrolla tutto. Ogni traduzione ricorda da quale italiano è stata fatta: se poi si cambia l'italiano, il piatto diventa *da rivedere* (nella scheda del piatto, sezione **Inglese**, si corregge oppure si conferma “va bene così”). Istruzioni per l'AI e controlli: `src/lib/menu-i18n.ts`.
+
+## Evento in evidenza (locandina)
+
+*Gestione → Locale e orari → Evento in evidenza* (`/gestore-prometeo-2026/locale/evento`): per un menù speciale, una serata, l'offerta della settimana. Si carica la **locandina** (anche verticale, ridimensionata nel browser fino a 2400 px per restare leggibile da ingrandita), si scelgono **Dal** e **Al** (estremi compresi) e, se si vuole, titolo e una riga di dettagli. Non serve nessuna migrazione: sta nelle impostazioni (`jsonb`, campo `event`).
+- **Sul sito, solo nei giorni scelti**: le pagine sono in cache, quindi il controllo della data (fuso di Roma) lo fa il browser (`src/lib/event.ts`, `useEventLive`); fuori dai giorni non esce nulla, senza dover fare niente.
+- **Popup** all'ingresso: solo sulla pagina iniziale, una volta a visita (`sessionStorage`), dopo la scelta sui cookie, si chiude con la X, con Esc o toccando fuori; si può spegnere (“Apri anche come finestra”).
+- **Sopra il menu** `/menu` e `/en/menu` (non in `/qr`): locandina piccola con titolo, dettagli, “Ingrandisci” e “Prenota un tavolo”.
+- **Zoom** (`src/components/event/EventPoster.tsx`): toccando la locandina si apre a schermo intero con il file originale; pizzico con due dita, doppio tocco, tasti + e − (5×), trascinamento per spostarsi; sul popup e sul banner un'etichetta “Tocca per ingrandire” lo dice chiaramente.
+- Titolo e dettagli sono scritti dal ristorante e restano in italiano anche nel menu inglese.
 
 ## Promozioni e compleanni
 
@@ -214,7 +223,7 @@ Regole per numero di telefono (scritto in qualsiasi formato: `+39 333…`, `0039
 ## Struttura
 
 ```
-src/app/(site)/        home, menu, prenota (+ server actions), privacy
+src/app/(site)/        home, menu, prenota (+ server actions), privacy e cookie (anche /en, testi in src/components/legal/)
 src/app/(site)/prenotazione/[token]/  pagina privata del cliente
 src/app/gestore-prometeo-2026/        app Gestione: login, prenotazioni, richieste, clienti, menu, locale, notifiche (+ server actions)
 public/gestore-prometeo-2026/         manifest, service worker (sw.js), icone e schermate di avvio dell'app
@@ -227,6 +236,8 @@ src/lib/whatsapp/      modelli Meta (templates.ts), client YCloud, invio e webho
 src/app/api/whatsapp/  webhook YCloud (stato dei messaggi)
 src/app/api/cron/      cron di Vercel: Supabase sempre attivo + pulizia del log errori (keepalive), auguri di compleanno (birthdays)
 src/lib/promotions.ts  regole delle promozioni (sito, server e Gestione usano le stesse)
+src/lib/event.ts       giorni in cui la locandina dell'evento è visibile
+src/components/event/  popup, banner sopra il menu e zoom della locandina
 src/lib/birthday.ts    consenso, date, giorni del link e calcolo degli auguri di compleanno
 src/lib/birthday-booking.ts  link personale /auguri/<codice>: stato del link e giorni di una prenotazione di compleanno
 src/lib/guess-guard.ts limite ai codici sbagliati (link /p/ e /auguri/)
@@ -242,6 +253,7 @@ scripts/               seed Supabase, immagini dell'app (make-app-assets.ts), ic
 | Contenuto | Fonte |
 |---|---|
 | Logo (mano + fiamma, scritta PROMETEO) | logo ufficiale della pagina Facebook, vettorializzato (`src/components/logo-paths.ts`) |
+| Locandina del Menù Degustazione (`public/img/evento-menu-degustazione.webp`), titolo e dettagli dell'evento (data, ora, prezzo, copiati dalla locandina) | immagine inviata dal ristorante su WhatsApp il 12/11/2026; visibile dal 12 al 19 novembre, poi si toglie da sola (valori iniziali in `src/lib/seed.ts`, il ristorante li cambia da Gestione → Evento) |
 | Foto della sala, dello chef e dei piatti | pagina Facebook del ristorante; foto dell'esterno e dell'ingresso da TheFork |
 | “Accendi il gusto”, “Prometeo donò il fuoco agli uomini, noi abbiamo donato loro il gusto.”, “Percorsi di sapori”, “Cucina tradizionale rivisitata” | post e pagina Facebook |
 | “Cucina · Dono · Origine · Sapore” | scritta sulla porta d'ingresso (foto TheFork) |
@@ -258,7 +270,7 @@ scripts/               seed Supabase, immagini dell'app (make-app-assets.ts), ic
 | Mappa della sezione “Dove siamo” | immagine statica da OpenStreetMap (© OpenStreetMap contributors, ODbL), servita dal sito: nessun cookie di terze parti. Si rigenera con `npm run assets:map` (`scripts/make-map.ts`); il pulsante apre il “Link Google Maps” impostato dall'admin |
 
 Testi scritti da noi (da far approvare al cliente): la descrizione della sala, i testi della sezione prenotazione, le didascalie delle foto e la frase del footer “Ti aspettiamo sotto la nostra luna.” (modificabile dall'admin).
-**Da approvare anche**: i testi del banner dei cookie in italiano e inglese e la parte Google Ads dell'informativa (`src/components/site/CookieConsent.tsx`, `src/app/(site)/privacy/page.tsx`), il riepilogo dopo la richiesta (“Questa è una richiesta di prenotazione, non ancora confermata…”) e dopo la conferma automatica (“Prenotazione confermata… ti aspettiamo”), il messaggio “Siamo spiacenti, siamo al completo”, la FAQ sui gruppi (“Sì, anche online: per i gruppi più numerosi la prenotazione è una richiesta…”), i testi della pagina del cliente, i 4 messaggi WhatsApp automatici in italiano e inglese, con il Lei, e il messaggio degli auguri di compleanno (`MESSAGGI_META.md` / `src/lib/whatsapp/templates.ts`), la nota sotto il telefono (“Numero straniero? Tocca la bandiera.”), le istruzioni per l'AI nel file di traduzione del menu (`src/lib/menu-i18n.ts`), le traduzioni inglesi del menu (le prepara l'AI, le conferma lo staff all'import), i testi fissi del menu inglese e le etichette inglesi dei piatti (es. “Km 0” → “Locally sourced”) in `src/lib/i18n.ts` e `src/lib/catalog.ts`, il consenso WhatsApp e il consenso agli auguri di compleanno nel modulo di prenotazione (`src/lib/birthday.ts`), la sezione WhatsApp, la sezione Auguri di compleanno e la sezione Cookie dell'informativa privacy, la nota sotto il calendario sui giorni in promozione e i testi delle notifiche (`src/lib/events.ts`).
+**Da approvare anche**: i testi del banner dei cookie in italiano e inglese e le informative privacy e cookie in italiano e inglese (`src/components/site/CookieConsent.tsx`, `src/components/legal/`), il riepilogo dopo la richiesta (“Questa è una richiesta di prenotazione, non ancora confermata…”) e dopo la conferma automatica (“Prenotazione confermata… ti aspettiamo”), il messaggio “Siamo spiacenti, siamo al completo”, la FAQ sui gruppi (“Sì, anche online: per i gruppi più numerosi la prenotazione è una richiesta…”), i testi della pagina del cliente, i 4 messaggi WhatsApp automatici in italiano e inglese, con il Lei, e il messaggio degli auguri di compleanno (`MESSAGGI_META.md` / `src/lib/whatsapp/templates.ts`), la nota sotto il telefono (“Numero straniero? Tocca la bandiera.”), le istruzioni per l'AI nel file di traduzione del menu (`src/lib/menu-i18n.ts`), le traduzioni inglesi del menu (le prepara l'AI, le conferma lo staff all'import), i testi fissi del menu inglese e le etichette inglesi dei piatti (es. “Km 0” → “Locally sourced”) in `src/lib/i18n.ts` e `src/lib/catalog.ts`, il consenso WhatsApp e il consenso agli auguri di compleanno nel modulo di prenotazione (`src/lib/birthday.ts`), la sezione WhatsApp, la sezione Auguri di compleanno e la sezione Cookie dell'informativa privacy, la nota sotto il calendario sui giorni in promozione e i testi delle notifiche (`src/lib/events.ts`).
 
 ## Design
 
@@ -276,12 +288,13 @@ Testi scritti da noi (da far approvare al cliente): la descrizione della sala, i
 - **Prezzi mancanti**: i piatti presi dai post Facebook non hanno prezzo; vanno aggiunti dall'admin.
 - **Allergeni**: lasciati volutamente vuoti, li deve indicare la cucina piatto per piatto (sul sito compare “chiedi al personale”).
 - **Instagram** se esiste un profilo.
-- **Privacy**: `src/app/(site)/privacy/page.tsx` è un modello: la P.IVA c'è già (dalle impostazioni), manca la ragione sociale dell'azienda.
-- **Google Ads**: far rileggere banner e informativa a chi segue la privacy del ristorante **prima** di impostare `NEXT_PUBLIC_GOOGLE_TAG_ID` (vedi *Google Ads*). Da controllare: nomi e durate dei cookie nell'informativa (presi da fonti non di Google) e la ragione sociale; per ora banner in inglese su `/en`, ma l'informativa è solo in italiano.
+- **Privacy**: `src/components/legal/PrivacyNotice.tsx` è un modello: la P.IVA c'è già (dalle impostazioni), manca la ragione sociale dell'azienda.
+- **Google Ads**: far rileggere banner e informativa a chi segue la privacy del ristorante **prima** di impostare `NEXT_PUBLIC_GOOGLE_TAG_ID` (vedi *Google Ads*). Da controllare: nomi e durate dei cookie nell'informativa (presi da fonti non di Google) e la ragione sociale.
 - **Testi WhatsApp e notifiche**: approvare i messaggi di conferma/rifiuto e il riepilogo della richiesta (vedi sopra).
 - **Email per le notifiche push**: mettere l'email del ristorante in `VAPID_SUBJECT`.
 - **WhatsApp automatico**: attivare YCloud seguendo *Messaggi WhatsApp automatici* (numero su WhatsApp Business da qualche settimana, modelli approvati da Meta) ed eseguire `supabase/migrations/2026-10-14_whatsapp.sql`.
 - **Privacy e YCloud**: chiedere a YCloud il contratto per il trattamento dei dati (DPA, GDPR) e completare l'informativa.
 - **Promozioni e compleanni**: eseguire `supabase/migrations/2026-10-25_promozioni-compleanni.sql`; le promozioni (sconti, orari, condizioni) e l'offerta di compleanno le decide e le scrive il ristorante in Gestione, il sito non ne inventa nessuna; eseguire anche `2026-10-26_link-compleanno.sql`; modello degli auguri `_v3` inviato a Meta il 26/10/2026 (`_v2` ritirato: non scriveva i giorni validi), in attesa di approvazione come gli altri 4 (`npm run whatsapp -- check`); webhook per lo STOP già aggiornato. Approvare col cliente la regola del documento d'identità e il testo della pagina `/auguri/`.
 - **Traduzione del menu**: eseguire `supabase/migrations/2026-10-28_menu-traduzioni.sql` prima di usare Esporta/Importa; poi far tradurre il menu e far rileggere le traduzioni a qualcuno del ristorante (soprattutto ingredienti e allergeni).
+- **Evento in evidenza**: la locandina, il titolo e i dettagli li carica e li scrive il ristorante in Gestione (nessun testo nostro, “Evento”, “Ingrandisci” e “Tocca per ingrandire” sono etichette fisse **da approvare**); controllare sul telefono che la locandina sia leggibile da ingrandita.
 - **Diritti sulle foto**: sono foto pubblicate dal ristorante; confermare con il cliente che si possano usare sul sito (e chi ne è l'autore).
