@@ -9,6 +9,10 @@ import { IconClose, IconZoom, IconZoomOut } from "../Icons";
 
 export type EventLang = "it" | "en";
 
+/** Window event that opens the poster popup again (sent by the bar at the top of the site). */
+export const OPEN_EVENT = "prometeo:open-event";
+export const openEventPoster = () => dispatchEvent(new Event(OPEN_EVENT));
+
 export const EVENT_TEXT = {
   it: {
     label: "Evento",
@@ -21,6 +25,7 @@ export const EVENT_TEXT = {
     zoomIn: "Ingrandisci",
     zoomOut: "Riduci",
     posterFor: "Locandina",
+    seePoster: "Guarda la locandina",
   },
   en: {
     label: "Event",
@@ -33,6 +38,7 @@ export const EVENT_TEXT = {
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
     posterFor: "Poster",
+    seePoster: "See the poster",
   },
 } as const;
 

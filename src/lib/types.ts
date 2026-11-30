@@ -99,6 +99,8 @@ export type EventSettings = {
   to: string;
   /** also open it as a popup when someone enters the site (closable, once per visit) */
   popup: boolean;
+  /** also in the gold bar at the top of the site, which opens the poster again (the announcement wins if it is on) */
+  bar: boolean;
 };
 
 /**

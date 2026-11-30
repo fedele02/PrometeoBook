@@ -105,7 +105,7 @@ export function SettingsForm({ initial, whatsapp }: { initial: Settings; whatsap
             checked={s.announcement.enabled}
             onChange={(v) => up({ announcement: { ...s.announcement, enabled: v } })}
             label="Avviso in cima al sito"
-            hint="es. “Chiusi per ferie dal 10 al 20 gennaio”"
+            hint="es. “Chiusi per ferie dal 10 al 20 gennaio”. Acceso, prende il posto dell'evento nella barra in cima"
           />
           {s.announcement.enabled && (
             <input

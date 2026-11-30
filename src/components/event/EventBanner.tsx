@@ -24,7 +24,7 @@ export function EventBanner({ event, lang, bookingEnabled }: { event: EventSetti
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: "easeOut" }}
-        className="mx-auto grid max-w-3xl grid-cols-[minmax(0,9.5rem)_1fr] items-center gap-4 border border-gold/30 bg-ink-2 p-3 sm:grid-cols-[minmax(0,12rem)_1fr] sm:gap-6 sm:p-5 md:grid-cols-[minmax(0,16rem)_1fr]"
+        className="mx-auto grid max-w-3xl grid-cols-[minmax(0,7rem)_1fr] items-center gap-3 min-[400px]:grid-cols-[minmax(0,9.5rem)_1fr] min-[400px]:gap-4 border border-gold/30 bg-ink-2 p-3 sm:grid-cols-[minmax(0,12rem)_1fr] sm:gap-6 sm:p-5 md:grid-cols-[minmax(0,16rem)_1fr]"
       >
         <button type="button" onClick={() => setZoomed(true)} aria-label={t.open} className="relative block cursor-zoom-in overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element -- same file as the popup and the zoom view: downloaded once */}
@@ -34,14 +34,14 @@ export function EventBanner({ event, lang, bookingEnabled }: { event: EventSetti
 
         <div className="min-w-0">
           <p className="label text-[0.68rem] text-gold">{t.label}</p>
-          {event.title && <h2 className="caps mt-2 break-words text-[1.35rem] leading-tight text-cream sm:text-[1.7rem]">{event.title}</h2>}
+          {event.title && <h2 className="caps mt-2 break-words text-[1.05rem] min-[360px]:text-[1.15rem] min-[420px]:text-[1.35rem] leading-tight text-cream sm:text-[1.7rem]">{event.title}</h2>}
           {event.details && <p className="mt-2 text-[0.95rem] leading-snug text-cream/75 sm:text-base">{event.details}</p>}
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-            <button type="button" onClick={() => setZoomed(true)} className="btn btn-gold !min-h-12 cursor-pointer !px-4 !text-[0.72rem]">
-              <IconZoom className="h-5 w-5" /> {t.enlarge}
+            <button type="button" onClick={() => setZoomed(true)} className="btn btn-gold !min-h-12 cursor-pointer !px-2 !text-[0.72rem] min-[400px]:!px-4">
+              <IconZoom className="hidden h-5 w-5 min-[400px]:block" /> {t.enlarge}
             </button>
             {bookingEnabled && (
-              <Link href="/prenota" className="btn btn-line !min-h-12 cursor-pointer !px-4 !text-[0.72rem]">
+              <Link href="/prenota" className="btn btn-line !min-h-12 cursor-pointer !px-2 !text-[0.72rem] min-[400px]:!px-4">
                 {t.book}
               </Link>
             )}

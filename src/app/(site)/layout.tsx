@@ -9,6 +9,7 @@ import { SiteHeader } from "@/components/site/SiteHeader";
 export default async function SiteLayout({ children }: LayoutProps<"/">) {
   const { settings } = await getPublicContent();
   const booking = settings.booking.enabled;
+  const event = settings.event.enabled && settings.event.image_url ? settings.event : null;
 
   return (
     <MotionProvider>
@@ -17,11 +18,12 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
       <SiteHeader
         bookingEnabled={booking}
         announcement={settings.announcement.enabled ? settings.announcement.text : ""}
+        event={event?.bar ? event : null}
         phone={settings.phone}
         address={`${settings.address}, ${settings.city}`}
       />
       <main>{children}</main>
-      {settings.event.enabled && settings.event.image_url && <EventPopup event={settings.event} bookingEnabled={booking} />}
+      {event && <EventPopup event={event} bookingEnabled={booking} />}
       <Footer settings={settings} />
       <MobileBar phone={settings.phone} bookingEnabled={booking} />
     </MotionProvider>

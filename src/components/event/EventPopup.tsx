@@ -8,7 +8,7 @@ import { GOOGLE_TAG_ID, readChoice, subscribeConsent } from "@/lib/google-tag";
 import { eventAlt } from "@/lib/event";
 import type { EventSettings } from "@/lib/types";
 import { IconClose } from "../Icons";
-import { EVENT_TEXT, EventLightbox, useDialog, useEventLive, ZoomHint } from "./EventPoster";
+import { EVENT_TEXT, EventLightbox, OPEN_EVENT, useDialog, useEventLive, ZoomHint, type EventLang } from "./EventPoster";
 
 const SEEN = "prometeo-event-popup";
 
@@ -30,6 +30,7 @@ const markSeen = (key: string) => {
 /**
  * The poster as a popup when someone enters the site: home page only, once per visit,
  * after the cookie choice (never two layers at once), closable, and only on the event's days.
+ * The bar at the top of the site opens it again on any page (OPEN_EVENT).
  */
 export function EventPopup({ event, bookingEnabled }: { event: EventSettings; bookingEnabled: boolean }) {
   const pathname = usePathname();
@@ -37,8 +38,10 @@ export function EventPopup({ event, bookingEnabled }: { event: EventSettings; bo
   const choice = useSyncExternalStore(subscribeConsent, readChoice, () => "server" as const);
   const cookiesDecided = !GOOGLE_TAG_ID || (choice !== "server" && choice !== null);
   const [loaded, setLoaded] = useState(false);
-  const [open, setOpen] = useState(false);
+  // the page it was opened on: leaving that page closes it
+  const [openOn, setOpenOn] = useState<string | null>(null);
   const [zoomed, setZoomed] = useState(false);
+  const lang: EventLang = pathname === "/en" || pathname.startsWith("/en/") ? "en" : "it";
   const key = `${event.image_url}|${event.from}|${event.to}`;
   const eligible = event.popup && live && pathname === "/" && cookiesDecided;
 
@@ -54,27 +57,51 @@ export function EventPopup({ event, bookingEnabled }: { event: EventSettings; bo
     if (!eligible || !loaded || seenBefore(key)) return;
     const id = setTimeout(() => {
       markSeen(key);
-      setOpen(true);
+      setOpenOn("/");
     }, 700);
     return () => clearTimeout(id);
   }, [eligible, loaded, key]);
 
-  const close = useCallback(() => setOpen(false), []);
+  // asked again from the bar at the top: open now, wherever the visitor is
+  useEffect(() => {
+    if (!live) return;
+    const onOpen = () => {
+      markSeen(key);
+      setZoomed(false);
+      setOpenOn(location.pathname);
+    };
+    addEventListener(OPEN_EVENT, onOpen);
+    return () => removeEventListener(OPEN_EVENT, onOpen);
+  }, [live, key]);
+
+  const close = useCallback(() => setOpenOn(null), []);
   // a link or the back button took the visitor elsewhere: the popup goes away with the page
-  const shown = open && pathname === "/";
+  const shown = openOn !== null && openOn === pathname;
 
   return (
     <>
       <AnimatePresence>
-        {shown && !zoomed && <Popup event={event} bookingEnabled={bookingEnabled} onClose={close} onZoom={() => setZoomed(true)} />}
+        {shown && !zoomed && <Popup event={event} lang={lang} bookingEnabled={bookingEnabled} onClose={close} onZoom={() => setZoomed(true)} />}
       </AnimatePresence>
-      <AnimatePresence>{shown && zoomed && <EventLightbox event={event} lang="it" onClose={() => setZoomed(false)} />}</AnimatePresence>
+      <AnimatePresence>{shown && zoomed && <EventLightbox event={event} lang={lang} onClose={() => setZoomed(false)} />}</AnimatePresence>
     </>
   );
 }
 
-function Popup({ event, bookingEnabled, onClose, onZoom }: { event: EventSettings; bookingEnabled: boolean; onClose: () => void; onZoom: () => void }) {
-  const t = EVENT_TEXT.it;
+function Popup({
+  event,
+  lang,
+  bookingEnabled,
+  onClose,
+  onZoom,
+}: {
+  event: EventSettings;
+  lang: EventLang;
+  bookingEnabled: boolean;
+  onClose: () => void;
+  onZoom: () => void;
+}) {
+  const t = EVENT_TEXT[lang];
   useDialog(true, onClose);
   return (
     <div className="fixed inset-0 z-[65] grid place-items-center p-3 md:p-8">
@@ -103,7 +130,7 @@ function Popup({ event, bookingEnabled, onClose, onZoom }: { event: EventSetting
           {/* eslint-disable-next-line @next/next/no-img-element -- already fetched above, same file as the zoom view */}
           <img
             src={event.image_url}
-            alt={eventAlt(event)}
+            alt={eventAlt(event, lang)}
             draggable={false}
             className="mx-auto block max-h-[calc(100dvh-9.5rem)] w-auto max-w-[calc(100vw-1.5rem)] object-contain md:max-h-[calc(100dvh-11.5rem)] md:max-w-[min(30rem,calc(100vw-4rem))]"
           />

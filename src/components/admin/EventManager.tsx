@@ -107,6 +107,15 @@ export function EventManager({ initial, today }: { initial: EventSettings; today
             hint="Compare una volta a visita sulla pagina iniziale, il cliente la chiude con la X. Sopra il menu resta comunque."
           />
         </Card>
+
+        <Card>
+          <Toggle
+            checked={e.bar}
+            onChange={(v) => up({ bar: v })}
+            label="Mostra anche nella barra in cima al sito"
+            hint="Titolo e dettagli con “Guarda la locandina”: toccandola la locandina si riapre su qualsiasi pagina. Se è acceso l'Avviso in Locale e orari, si vede quello."
+          />
+        </Card>
       </div>
 
       {/* save bar */}

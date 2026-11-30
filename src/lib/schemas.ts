@@ -61,6 +61,7 @@ export const eventSchema = z
     from: z.union([z.literal(""), ymd]),
     to: z.union([z.literal(""), ymd]),
     popup: z.boolean(),
+    bar: z.boolean(),
   })
   .refine((e) => !e.enabled || e.image_url !== "", { message: "Carica la locandina prima di pubblicare", path: ["image_url"] })
   .refine((e) => !e.enabled || (e.from !== "" && e.to !== ""), { message: "Scegli il primo e l'ultimo giorno", path: ["from"] })
