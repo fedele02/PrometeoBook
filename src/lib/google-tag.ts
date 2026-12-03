@@ -1,10 +1,14 @@
 /**
- * Google tag (Google Ads), loaded only after the visitor accepts the cookie banner.
- * Without NEXT_PUBLIC_GOOGLE_TAG_ID nothing is loaded and the banner never appears.
+ * Google tag (Google Ads) and Google Tag Manager, loaded only after the visitor accepts the cookie banner.
+ * Without NEXT_PUBLIC_GOOGLE_TAG_ID and NEXT_PUBLIC_GTM_ID nothing is loaded and the banner never appears.
  * Never passes guest data to Google: no name, phone or notes, and it never runs on personal links.
  */
 
 export const GOOGLE_TAG_ID = process.env.NEXT_PUBLIC_GOOGLE_TAG_ID?.trim() ?? "";
+/** Google Tag Manager container (GTM-…): it loads the tags set up in its own console, with the same consent. */
+export const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID?.trim() ?? "";
+/** Any Google tool set up: then the banner, the notices and "Preferenze cookie" appear. */
+export const GOOGLE_TAGS = !!(GOOGLE_TAG_ID || GTM_ID);
 const CONVERSION_LABEL = process.env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_LABEL?.trim() ?? "";
 
 /** "granted": measurement and personalised ads. "measurement": only measurement. "denied": nothing. */
@@ -14,7 +18,7 @@ const KEY = "prometeo-cookie-consent";
 /** The choice is asked again after 6 months, as the Italian Garante's cookie guidelines expect. */
 const MAX_AGE_MS = 183 * 24 * 60 * 60 * 1000;
 /** Raise it when purposes or third parties change: everyone must be asked again. */
-const CONSENT_VERSION = 1;
+const CONSENT_VERSION = 2; // 2: Google Tag Manager added
 
 declare global {
   interface Window {
@@ -61,13 +65,14 @@ export function saveChoice(choice: CookieChoice) {
   const previous = readChoice();
   // a running tag can't be reconfigured or unloaded: drop its cookies and start again from a clean page
   const reload = previous !== null && previous !== "denied" && previous !== choice;
+  // also after an expired or older-version choice: cookies left from an earlier consent go
   memoryChoice = choice;
   preferencesOpen = false;
   try {
     localStorage.setItem(KEY, JSON.stringify({ choice, at: Date.now(), v: CONSENT_VERSION }));
   } catch {}
+  if (reload || choice === "denied") clearGoogleCookies();
   if (reload) {
-    clearGoogleCookies();
     location.reload();
     return;
   }
@@ -79,7 +84,8 @@ function clearGoogleCookies() {
   const domains = ["", ...parts.map((_, i) => `; domain=.${parts.slice(i).join(".")}`)];
   for (const cookie of document.cookie.split("; ")) {
     const name = cookie.split("=")[0];
-    if (!name.startsWith("_gcl_")) continue;
+    // _gcl_: Google Ads; _ga: Google Analytics, in case a tag added in Tag Manager ever sets it
+    if (!name.startsWith("_gcl_") && !/^_ga($|_)/.test(name)) continue;
     for (const domain of domains) document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${domain}`;
   }
 }
@@ -115,14 +121,18 @@ export function startGoogleTag(choice: CookieChoice) {
     ad_personalization: choice === "granted" ? "granted" : "denied",
   });
   window.gtag("js", new Date());
+  // Tag Manager starts its "page view" triggers from this event (Google's standard GTM snippet)
+  if (GTM_ID) window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
 }
 
 export function sendPageView() {
-  window.gtag?.("config", GOOGLE_TAG_ID);
+  if (GOOGLE_TAG_ID) window.gtag?.("config", GOOGLE_TAG_ID);
 }
 
 /** A booking (or booking request) has been sent. Does nothing without consent or without the label. */
 export function trackBookingConversion() {
-  if (!CONVERSION_LABEL || isPrivatePath(location.pathname)) return;
-  window.gtag?.("event", "conversion", { send_to: `${GOOGLE_TAG_ID}/${CONVERSION_LABEL}` });
+  if (isPrivatePath(location.pathname) || !window.gtag) return;
+  if (GOOGLE_TAG_ID && CONVERSION_LABEL) window.gtag("event", "conversion", { send_to: `${GOOGLE_TAG_ID}/${CONVERSION_LABEL}` });
+  // for Tag Manager: a custom event its own tags can use as a trigger (no guest data)
+  if (GTM_ID) window.dataLayer?.push({ event: "prenotazione_inviata" });
 }

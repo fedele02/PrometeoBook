@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { GOOGLE_TAG_ID, readChoice, subscribeConsent } from "@/lib/google-tag";
+import { GOOGLE_TAGS, readChoice, subscribeConsent } from "@/lib/google-tag";
 import { eventAlt } from "@/lib/event";
 import type { EventSettings } from "@/lib/types";
 import { IconClose } from "../Icons";
@@ -36,7 +36,7 @@ export function EventPopup({ event, bookingEnabled }: { event: EventSettings; bo
   const pathname = usePathname();
   const live = useEventLive(event);
   const choice = useSyncExternalStore(subscribeConsent, readChoice, () => "server" as const);
-  const cookiesDecided = !GOOGLE_TAG_ID || (choice !== "server" && choice !== null);
+  const cookiesDecided = !GOOGLE_TAGS || (choice !== "server" && choice !== null);
   const [loaded, setLoaded] = useState(false);
   // the page it was opened on: leaving that page closes it
   const [openOn, setOpenOn] = useState<string | null>(null);

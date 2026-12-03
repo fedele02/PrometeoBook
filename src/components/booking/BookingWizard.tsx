@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { getAvailability, submitBirthdayBooking, submitBooking, type Availability } from "@/app/(site)/prenota/actions";
 import { telHref } from "@/lib/site";
 import { addDays, capitalize, dateParts, dayState, formatDateLong, romeNow } from "@/lib/time";
@@ -10,7 +10,7 @@ import type { AppliedPromotion, OnlineStatus, Settings } from "@/lib/types";
 import { onlineStatus } from "@/lib/customers";
 import { BIRTHDAY_CONSENT, birthdayKey, daysInMonth, MONTHS } from "@/lib/birthday";
 import { hoursLabel, percentLabel, promotionFor, promotionsOn } from "@/lib/promotions";
-import { IconCalendar, IconCheck, IconClock, IconGift, IconTag, IconUser, IconUsers, IconWhatsapp } from "../Icons";
+import { IconCalendar, IconCheck, IconClose, IconClock, IconPhone, IconGift, IconTag, IconUser, IconUsers, IconWhatsapp } from "../Icons";
 import { Calendar } from "./Calendar";
 import { Choice, ErrorBox, Field, MorePeople, PromoNote, Slots, Title } from "./parts";
 import { downloadIcs } from "./ics";
@@ -18,6 +18,7 @@ import { rememberBooking } from "@/lib/guest-bookings";
 import { trackBookingConversion } from "@/lib/google-tag";
 import { nationalDigits } from "@/lib/phone";
 import { PhoneInput } from "../PhoneInput";
+import { useDialog } from "../event/EventPoster";
 
 type Step = 0 | 1 | 2 | 3;
 const SAVED = "prometeo:guest";
@@ -81,6 +82,17 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
   const [donePromo, setDonePromo] = useState<AppliedPromotion | null>(null);
   const [pending, startTransition] = useTransition();
   const top = useRef<HTMLDivElement>(null);
+  // sending: a new number waits for WhatsApp's answer, so the button says what is happening
+  const [sending, setSending] = useState(false);
+  const [waitLong, setWaitLong] = useState(false);
+  // "not on WhatsApp": the popup (correct the number, or call us)
+  const [phoneDialog, setPhoneDialog] = useState(false);
+  const phoneBox = useRef<HTMLDivElement>(null);
+  // back to the number, ready to be corrected: inside the tap, so iOS opens the keyboard too
+  const closePhoneDialog = useCallback(() => {
+    setPhoneDialog(false);
+    phoneBox.current?.querySelector<HTMLInputElement>('input[inputmode="tel"]')?.focus();
+  }, []);
 
   const go = (s: Step) => {
     setDir(s > step ? 1 : -1);
@@ -123,10 +135,34 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
     }
     if (!privacy) return setError({ msg: "Spunta la casella del consenso per continuare.", field: "privacy" });
     setError(null);
+    setSending(true);
+    setWaitLong(false);
+    const later = setTimeout(() => setWaitLong(true), 2500);
     startTransition(async () => {
-      const res = birthday
+      let res: Awaited<ReturnType<typeof submitBooking>>;
+      try {
+        res = birthday
         ? await submitBirthdayBooking(birthday.code, { date: date!, time: time!, people: people!, name, notes, privacy: true, website: hp })
-        : await submitBooking({ date: date!, time: time!, people: people!, name, phone, notes, privacy: true, birthday: bdKey, birthdayConsent: !!bdKey && bdConsent, website: hp });
+        : await submitBooking({
+            date: date!,
+            time: time!,
+            people: people!,
+            name,
+            phone,
+            notes,
+            privacy: true,
+            birthday: bdKey,
+            birthdayConsent: !!bdKey && bdConsent,
+            website: hp,
+          });
+      } catch {
+        // connection lost (e.g. the phone locked while waiting): the booking may have gone through anyway
+        setError({ msg: "Connessione interrotta. La prenotazione potrebbe essere arrivata: controlla WhatsApp o chiamaci prima di riprovare." });
+        return;
+      } finally {
+        clearTimeout(later);
+        setSending(false);
+      }
       if (res.ok) {
         try {
           localStorage.setItem(SAVED, JSON.stringify({ name, phone }));
@@ -142,7 +178,10 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
         loadSlots(date!, people!);
         go(2);
         setError({ msg: res.error });
-      } else setError({ msg: res.error, field: res.field });
+      } else {
+        setError({ msg: res.error, field: res.field });
+        if ("notOnWhatsapp" in res && res.notOnWhatsapp) setPhoneDialog(true);
+      }
     });
   };
 
@@ -310,7 +349,9 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
                   hint={birthday ? "Il numero a cui ti abbiamo scritto: qui arriva la conferma." : "Ti invieremo qui la conferma su WhatsApp. Numero straniero? Tocca la bandiera."}
                   error={error?.field === "phone"}
                 >
-                  <PhoneInput value={phone} onChange={setPhone} readOnly={!!birthday} enterKeyHint="done" />
+                  <div ref={phoneBox}>
+                    <PhoneInput value={phone} onChange={setPhone} readOnly={!!birthday} enterKeyHint="done" />
+                  </div>
                 </Field>
                 <Field label="Richieste particolari" hint="Facoltativo: allergie, seggiolone, un compleanno…">
                   <textarea
@@ -387,17 +428,106 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
 
                 {error && <ErrorBox>{error.msg}</ErrorBox>}
 
-                <button type="submit" disabled={pending} className="btn btn-dark mt-6 min-h-16 w-full text-[0.95rem] tracking-[0.1em] disabled:opacity-60">
-                  {pending ? "Invio in corso…" : instant ? "Conferma prenotazione" : "Invia richiesta"}
+                <button
+                  type="submit"
+                  disabled={pending}
+                  aria-busy={sending}
+                  className={`btn btn-dark mt-6 min-h-16 w-full text-[0.95rem] ${sending ? "py-3 normal-case tracking-normal" : "tracking-[0.1em] disabled:opacity-60"}`}
+                >
+                  {sending ? (
+                    // sentence case while waiting: the longer line still fits in two rows at 320 px
+                    <span className="inline-flex items-center justify-center gap-3 text-left text-base leading-snug">
+                      <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-gold border-t-transparent motion-reduce:animate-none" aria-hidden />
+                      {waitLong ? "In attesa della risposta del ristorante…" : "Verifico la disponibilità del tavolo…"}
+                    </span>
+                  ) : pending ? (
+                    "Invio in corso…"
+                  ) : instant ? (
+                    "Conferma prenotazione"
+                  ) : (
+                    "Invia richiesta"
+                  )}
                 </button>
+                <span className="sr-only" role="status">
+                  {sending ? (waitLong ? "In attesa della risposta del ristorante. Attendi qualche secondo." : "Verifico la disponibilità del tavolo.") : ""}
+                </span>
                 <p className="mt-3 text-center text-[0.95rem] text-ink/60">
-                  {instant ? "La prenotazione è confermata subito." : "Il tavolo è tuo dopo la nostra conferma su WhatsApp."}
+                  {sending && waitLong
+                    ? "Attendi qualche secondo, non chiudere la pagina."
+                    : instant
+                      ? "La prenotazione è confermata subito."
+                      : "Il tavolo è tuo dopo la nostra conferma su WhatsApp."}
                 </p>
               </form>
             )}
           </motion.div>
         </AnimatePresence>
       </div>
+      <AnimatePresence>{phoneDialog && <PhoneDialog phone={(settings.phone || settings.phone2 || "").trim()} onClose={closePhoneDialog} />}</AnimatePresence>
+    </div>
+  );
+}
+
+/** A phone that can place calls: tablets and computers only show the number to dial. */
+const isPhoneDevice = () => {
+  const ua = navigator.userAgent;
+  if (/iPad|Tablet/i.test(ua)) return false;
+  return (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile ?? /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(ua);
+};
+
+/** WhatsApp says the number is not there: most often a typo. Without WhatsApp, the guest books by calling. */
+function PhoneDialog({ phone, onClose }: { phone: string; onClose: () => void }) {
+  // closing moves focus to the phone number itself
+  useDialog(true, onClose, false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => button.current?.focus(), []);
+  // only rendered after a submit, never on the server
+  const [canCall] = useState(isPhoneDevice);
+  return (
+    <div className="fixed inset-0 z-[70] flex overflow-y-auto overscroll-contain p-[max(1rem,env(safe-area-inset-top))_max(1rem,env(safe-area-inset-right))_max(1rem,env(safe-area-inset-bottom))_max(1rem,env(safe-area-inset-left))]">
+      <motion.div className="fixed inset-0 bg-black/70" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+      <motion.div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="phone-dialog-title"
+        aria-describedby="phone-dialog-text"
+        className="relative m-auto w-full max-w-md border-t-4 border-ember bg-paper p-6 text-ink shadow-2xl"
+        initial={{ opacity: 0, y: 16, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 8 }}
+        transition={{ duration: 0.2, ease: "easeOut" }}
+      >
+        <button type="button" onClick={onClose} aria-label="Chiudi" className="absolute right-2 top-2 grid h-11 w-11 place-items-center text-ink/60 hover:text-ink">
+          <IconClose className="h-5 w-5" />
+        </button>
+        <h2 id="phone-dialog-title" className="pr-10 text-[1.35rem] font-semibold">
+          Numero di telefono non valido
+        </h2>
+        <p id="phone-dialog-text" className="mt-3 text-ink/80">
+          Questo numero non risulta su WhatsApp. Controllalo e correggilo: la conferma della prenotazione ti arriverà lì.
+        </p>
+        <button ref={button} type="button" onClick={onClose} className="btn btn-dark mt-6 min-h-14 w-full tracking-[0.1em]">
+          Correggi il numero
+        </button>
+        {phone && (
+          <div className="mt-6 border-t border-ink/15 pt-5">
+            <p className="text-ink/80">Il numero è giusto ma non usi WhatsApp? Chiamaci e prenotiamo noi per te.</p>
+            {canCall ? (
+              <a href={telHref(phone)} className="btn btn-line mt-4 min-h-14 w-full gap-3 px-3 tracking-[0.08em] text-ink">
+                <IconPhone className="h-5 w-5" />
+                Chiama il ristorante
+              </a>
+            ) : (
+              <p className="mt-3 flex items-center gap-3 text-[1.15rem]">
+                <IconPhone className="h-5 w-5 shrink-0 text-ink/60" />
+                <span>
+                  Chiama al numero <span className="whitespace-nowrap font-semibold select-all">{phone}</span>
+                </span>
+              </p>
+            )}
+          </div>
+        )}
+      </motion.div>
     </div>
   );
 }
@@ -589,9 +719,10 @@ function Done({
           Come arrivare
         </a>
         {token && (
-          <Link href={`/prenotazione/${token}`} className="btn btn-line w-full">
+          // a full page load: the Google tags loaded here must not follow onto the private link
+          <a href={`/prenotazione/${token}`} className="btn btn-line w-full">
             Modifica o annulla
-          </Link>
+          </a>
         )}
         {settings.phone && (
           <p className="mt-2 text-ink/60">

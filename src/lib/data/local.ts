@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { seedCategories, seedDishes, seedSettings } from "../seed";
-import { isActive } from "../customers";
+import { isActive, phoneKey } from "../customers";
 import { serviceLabel } from "../time";
 import { newShortCode, SHORT_CODE_ALPHABET, SHORT_CODE_LENGTH } from "../short-code";
 import type { BirthdayContact, Booking, Category, Dish, ErrorLog, PushDevice, Settings, WhatsappMessage } from "../types";
@@ -169,6 +169,14 @@ export const localRepo: Repo = {
   deleteBooking: (id) => mutate((db) => void (db.bookings = db.bookings.filter((b) => b.id !== id))),
   async countBookingsByPhone(phone, sinceIso) {
     return (await read()).bookings.filter((b) => b.phone === phone && b.created_at >= sinceIso).length;
+  },
+  async isKnownPhone(phone) {
+    const db = await read();
+    const key = phoneKey(phone);
+    const mine = db.bookings.filter((b) => phoneKey(b.phone) === key);
+    if (mine.some((b) => b.source === "admin")) return true;
+    const ids = new Set(mine.map((b) => b.id));
+    return db.whatsapp.some((m) => ids.has(m.booking_id) && (m.status === "delivered" || m.status === "read"));
   },
 
   listDevices: async () => (await read()).devices,

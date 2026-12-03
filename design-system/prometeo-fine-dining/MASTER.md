@@ -75,6 +75,14 @@ Body text never below 16 px on mobile; line length ≤ 70 characters.
   left the 21×14 SVG flag (hairline edge, never emoji: Windows shows letters) + “+39” + chevron, with an invisible native `select` on top
   (phones open their own picker; country names in their own language, “Altro paese · Other country” = globe, code typed by hand);
   right the number. Default Italia +39; typing or pasting “+44…” picks the country. Saved as “+44 7911 123456” (trunk 0 dropped outside Italy).
+- **Booking submit while waiting** (new phone number, up to 20 s): the `btn-dark` button keeps its size, switches to sentence case
+  (`normal-case tracking-normal`, 16 px, `leading-snug`) with a 20 px `gold` spinner (`motion-reduce`: still) and the text changes after 2.5 s;
+  the muted line under it becomes “Attendi qualche secondo, non chiudere la pagina.” (`aria-live`).
+- **Phone error popup** (`PhoneDialog` in `BookingWizard.tsx`): `alertdialog` z 70 on `black/70`, `paper` card max 28rem with a 4 px `ember` top rule,
+  44 px close X, bold 1.35rem title, body text, full-width `btn-dark` “Correggi il numero”; below a 1 px `ink/15` rule, “Il numero è giusto ma non usi WhatsApp?…”
+  and, on phones, a full-width `btn-line` “Chiama il ristorante” with the phone icon (`tel:`); on tablets/computers a 1.15rem line “Chiama al numero <b>…</b>”.
+  Esc / backdrop / X close it; focus goes to the button on open and to the phone number in the same tap that closes it (so iOS opens the keyboard).
+  The overlay scrolls (`overflow-y-auto`, card `m-auto`) so short landscape phones reach every button; padding respects the safe areas. The phone field stays red (`ember`).
 - **Birthday (site)**: optional `fieldset` “Il tuo compleanno” (gift icon) after the notes: Giorno select (6.5rem) + Mese select, stacked below 360 px;
   its own consent box (same style as the privacy box, never pre-ticked).
 - **Birthday link page** (`/auguri/<code>`): gift icon in `gold-deep`, Cinzel title “Buon compleanno, Nome”; the same booking wizard with

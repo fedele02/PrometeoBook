@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getPublicContent } from "@/lib/data";
-import { GOOGLE_TAG_ID } from "@/lib/google-tag";
+import { GOOGLE_TAGS } from "@/lib/google-tag";
 import type { Lang } from "@/lib/i18n";
 import { LEGAL_PATH, legalLink, LegalHeading as H2, LegalLayout } from "./LegalLayout";
 
@@ -34,7 +34,7 @@ export async function PrivacyNotice({ lang }: { lang: Lang }) {
         <p className="mt-3">
           When you book a table you give us your name, phone number, date, time, number of guests and any notes (allergies, for example) and,
           only if you choose to, the day and month of your birthday (see below).{" "}
-          {GOOGLE_TAG_ID
+          {GOOGLE_TAGS
             ? "This data is never shared with Google."
             : "We do not use profiling cookies or advertising tracking tools."}{" "}
           Cookies are explained in the {cookieLink}.
@@ -88,7 +88,7 @@ export async function PrivacyNotice({ lang }: { lang: Lang }) {
       <p className="mt-3">
         Quando prenoti un tavolo ci comunichi nome, numero di telefono, data, orario, numero di persone ed eventuali note (ad esempio allergie)
         e, solo se lo scegli, giorno e mese del tuo compleanno (vedi sotto).{" "}
-        {GOOGLE_TAG_ID
+        {GOOGLE_TAGS
           ? "Questi dati non vengono mai comunicati a Google."
           : "Non usiamo cookie di profilazione né strumenti di tracciamento pubblicitario."}{" "}
         Per i cookie vedi l&apos;{cookieLink}.

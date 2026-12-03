@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { phoneKey } from "../customers";
 import { seedSettings } from "../seed";
 import type { BirthdayContact, Booking, Category, Dish, ErrorLog, PushDevice, Settings, WhatsappMessage } from "../types";
 import { createAdminClient } from "../supabase/admin";
@@ -149,6 +150,26 @@ export function supabaseRepo(): Repo {
         .gte("created_at", sinceIso);
       if (res.error) throw new Error(res.error.message);
       return res.count ?? 0;
+    },
+    async isKnownPhone(phone) {
+      // the same number in any format (+39 / 0039 / none): narrowed by its last digits, then compared exactly
+      const key = phoneKey(phone);
+      if (key.length < 6) return false;
+      const found = check(await db.from("bookings").select("id, source, phone").like("phone", `%${key.slice(-6)}`).limit(500)) as {
+        id: string;
+        source: string;
+        phone: string;
+      }[];
+      const rows = found.filter((b) => phoneKey(b.phone) === key);
+      if (!rows.length) return false;
+      if (rows.some((b) => b.source === "admin")) return true;
+      const res = await db
+        .from("whatsapp_messages")
+        .select("id", { count: "exact", head: true })
+        .in("booking_id", rows.map((b) => b.id))
+        .in("status", ["delivered", "read"]);
+      if (res.error) throw new Error(res.error.message);
+      return (res.count ?? 0) > 0;
     },
 
     async listDevices() {

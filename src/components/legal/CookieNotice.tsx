@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CookiePreferencesButton } from "@/components/site/CookieConsent";
-import { GOOGLE_TAG_ID } from "@/lib/google-tag";
+import { GOOGLE_TAGS, GTM_ID } from "@/lib/google-tag";
 import type { Lang } from "@/lib/i18n";
 import { LEGAL_PATH, legalLink, LegalHeading as H2, LegalLayout } from "./LegalLayout";
 
@@ -43,7 +43,7 @@ export function CookieNotice({ lang }: { lang: Lang }) {
         <p className="mt-3">These are needed for the site to work or to remember your choices, so they do not require consent.</p>
         <ul className="mt-4 border-b border-line">
           <Item name="lang" duration="Duration: 1 year">Cookie that remembers the language you chose with the IT · EN switch.</Item>
-          {GOOGLE_TAG_ID && (
+          {GOOGLE_TAGS && (
             <Item name="prometeo-cookie-consent" duration="Duration: 6 months, then we ask again">
               Stored only in your browser: remembers your cookie choice.
             </Item>
@@ -54,7 +54,7 @@ export function CookieNotice({ lang }: { lang: Lang }) {
         </ul>
         <p className="mt-4">Restaurant staff who log in to the management area also use a technical login cookie.</p>
 
-        {GOOGLE_TAG_ID ? (
+        {GOOGLE_TAGS ? (
           <>
             <H2>Google advertising cookies</H2>
             <p className="mt-3">
@@ -69,6 +69,12 @@ export function CookieNotice({ lang }: { lang: Lang }) {
                 <b className="font-semibold text-cream">Personalised ads:</b> showing you our ads on other sites and apps.
               </Item>
             </ul>
+            {GTM_ID && (
+              <p className="mt-4">
+                <b className="font-semibold text-cream">Google Tag Manager</b> (also Google Ireland Limited) is the tool we use to manage these
+                tags. It loads only with your consent, on the same terms, and stores no cookies of its own.
+              </p>
+            )}
             <p className="mt-4">
               Google receives the pages you visit, technical data about your device and the fact that a booking was sent, never your name, phone
               number or notes. On personal links (bookings and birthday wishes) the tag sends nothing. Google may process this data outside the
@@ -111,7 +117,7 @@ export function CookieNotice({ lang }: { lang: Lang }) {
       <p className="mt-3">Servono al funzionamento del sito o a ricordare le tue scelte, quindi non richiedono il consenso.</p>
       <ul className="mt-4 border-b border-line">
         <Item name="lang" duration="Durata: 1 anno">Cookie che ricorda la lingua scelta con il selettore IT · EN.</Item>
-        {GOOGLE_TAG_ID && (
+        {GOOGLE_TAGS && (
           <Item name="prometeo-cookie-consent" duration="Durata: 6 mesi, poi te lo chiediamo di nuovo">
             Salvato solo nel tuo browser: ricorda la tua scelta sui cookie.
           </Item>
@@ -122,7 +128,7 @@ export function CookieNotice({ lang }: { lang: Lang }) {
       </ul>
       <p className="mt-4">Il personale del ristorante che accede all&apos;area di gestione usa anche un cookie tecnico di accesso.</p>
 
-      {GOOGLE_TAG_ID ? (
+      {GOOGLE_TAGS ? (
         <>
           <H2>Cookie pubblicitari di Google</H2>
           <p className="mt-3">
@@ -137,6 +143,12 @@ export function CookieNotice({ lang }: { lang: Lang }) {
               <b className="font-semibold text-cream">Annunci personalizzati:</b> mostrarti i nostri annunci su altri siti e app.
             </Item>
           </ul>
+          {GTM_ID && (
+            <p className="mt-4">
+              <b className="font-semibold text-cream">Google Tag Manager</b> (sempre Google Ireland Limited) è lo strumento con cui gestiamo questi
+              tag. Si carica anch&apos;esso solo con il tuo consenso, alle stesse condizioni, e non salva cookie propri.
+            </p>
+          )}
           <p className="mt-4">
             Google riceve le pagine visitate, dati tecnici del tuo dispositivo e il fatto che è stata inviata una prenotazione, mai il tuo nome,
             il telefono o le note. Sulle pagine dei link personali (prenotazioni e auguri) il tag non invia nulla. Google può trattare questi

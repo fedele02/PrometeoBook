@@ -45,6 +45,11 @@ export interface Repo {
   setBookingStatus(id: string, status: BookingStatus): Promise<void>;
   deleteBooking(id: string): Promise<void>;
   countBookingsByPhone(phone: string, sinceIso: string): Promise<number>;
+  /**
+   * A number we already know works: a booking with it was entered by the staff,
+   * or a WhatsApp message to it was delivered. New guests' numbers are checked on WhatsApp.
+   */
+  isKnownPhone(phone: string): Promise<boolean>;
 
   /** devices subscribed to the staff app's notifications */
   listDevices(): Promise<PushDevice[]>;

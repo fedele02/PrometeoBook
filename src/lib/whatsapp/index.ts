@@ -36,14 +36,20 @@ export const isWhatsappConfigured = () => Boolean(API_KEY && toE164(FROM));
 export const isWhatsappAuto = (s: Settings) => isWhatsappConfigured() && s.booking.whatsappAuto;
 
 
-export type WhatsappOutcome = { sent: true; status: WhatsappStatus } | { sent: false; skipped?: boolean; error: string };
+export type WhatsappOutcome =
+  | { sent: true; status: WhatsappStatus; id: string; providerId: string }
+  | { sent: false; skipped?: boolean; error: string };
+
+/** What explain() says when WhatsApp refuses a number: the only answer that stops a new guest's booking. */
+export const NOT_ON_WHATSAPP = "Il numero non risulta su WhatsApp";
+const INVALID_NUMBER = "Numero di telefono non valido";
 
 /** Italian explanation of YCloud / Meta errors the staff may see. */
 function explain(code: string, message: string): string {
   const m = `${code} ${message}`.toLowerCase();
   if (code === "TIMEOUT" || code === "NETWORK") return "YCloud non raggiungibile in questo momento";
   if (m.includes("approved") || m.includes("template")) return "Il modello del messaggio non è (ancora) approvato da Meta";
-  if (m.includes("not a valid whatsapp") || m.includes("131026") || m.includes("recipient")) return "Il numero non risulta su WhatsApp";
+  if (m.includes("not a valid whatsapp") || m.includes("131026") || m.includes("recipient")) return NOT_ON_WHATSAPP;
   if (m.includes("balance") || m.includes("payment") || m.includes("131042")) return "Problema di pagamento sull'account WhatsApp";
   if (m.includes("api key") || m.includes("unauthorized") || code === "401") return "Chiave YCloud non valida";
   return message || "Invio non riuscito";
@@ -53,7 +59,12 @@ function explain(code: string, message: string): string {
  * Sends one of the four messages for a booking and records it.
  * Returns quickly (YCloud's synchronous endpoint, 10 s timeout).
  */
-export async function sendBookingWhatsapp(kind: WhatsappKind, b: Booking, s: Settings, opts: { decline?: DeclineMessage } = {}): Promise<WhatsappOutcome> {
+export async function sendBookingWhatsapp(
+  kind: WhatsappKind,
+  b: Booking,
+  s: Settings,
+  opts: { decline?: DeclineMessage; verify?: boolean } = {},
+): Promise<WhatsappOutcome> {
   if (!isWhatsappAuto(s)) return { sent: false, skipped: true, error: "Messaggi automatici non attivi" };
   if (kind === "declined" && opts.decline === "custom") return { sent: false, skipped: true, error: "Messaggio scritto a mano" };
 
@@ -71,8 +82,8 @@ export async function sendBookingWhatsapp(kind: WhatsappKind, b: Booking, s: Set
 
   const to = toE164(b.phone);
   if (!to) {
-    await save({ status: "failed", error: "Numero di telefono non valido" });
-    return { sent: false, error: "Numero di telefono non valido" };
+    await save({ status: "failed", error: INVALID_NUMBER });
+    return { sent: false, error: INVALID_NUMBER };
   }
 
   const def = TEMPLATES[kind];
@@ -81,7 +92,8 @@ export async function sendBookingWhatsapp(kind: WhatsappKind, b: Booking, s: Set
       from: toE164(FROM),
       to,
       type: "template",
-      externalId: record.id,
+      // a message a new guest is waiting on is marked, so its webhook doesn't alert the staff (see verifyGuestPhone)
+      externalId: opts.verify ? `${VERIFY_PREFIX}${record.id}` : record.id,
       template: { name: def.name, language: { code: WA_LANGUAGE, policy: "deterministic" }, components: sendComponents(def, templateValues(kind, b, s), b.short_code) },
     },
   });
@@ -96,7 +108,75 @@ export async function sendBookingWhatsapp(kind: WhatsappKind, b: Booking, s: Set
   const status = normalize(res.data.status);
   const error = status === "failed" ? explain(res.data.errorCode ?? "", res.data.errorMessage ?? "") : null;
   await save({ provider_id: res.data.id, status, error });
-  return status === "failed" ? { sent: false, error: error! } : { sent: true, status };
+  return status === "failed" ? { sent: false, error: error! } : { sent: true, status, id: record.id, providerId: res.data.id };
+}
+
+// ---------- new guests: is the number on WhatsApp? ------------------------
+
+/**
+ * How long a new guest's booking waits for WhatsApp's answer. Measured on the
+ * restaurant's own messages (Oct–Nov 2026): "not on WhatsApp" came 8.5–11 s after
+ * sending, "delivered" about 14 s (median). The guest sees a waiting message meanwhile.
+ */
+export const VERIFY_WAIT_MS = 20_000;
+const VERIFY_PREFIX = "verify-";
+const POLL_MS = 1_000;
+
+export type PhoneCheck = "ok" | "notOnWhatsapp";
+
+/**
+ * Sends the booking's message to a new guest now and waits (at most VERIFY_WAIT_MS)
+ * until WhatsApp says it was delivered or that the number is not on WhatsApp. The answer
+ * is read both from our webhook's record and straight from YCloud, whichever comes first.
+ * Only a clear "not on WhatsApp" (or a number that can't be one) stops the booking:
+ * YCloud down, payment problems, a template issue or no answer in time all count as
+ * "ok", and the staff are alerted as before. Never throws.
+ */
+export async function verifyGuestPhone(kind: WhatsappKind, b: Booking, s: Settings): Promise<PhoneCheck> {
+  const deadline = Date.now() + VERIFY_WAIT_MS;
+  try {
+    const out = await sendBookingWhatsapp(kind, b, s, { verify: true });
+    if (!out.sent) {
+      if (out.skipped) return "ok";
+      if (out.error === NOT_ON_WHATSAPP || out.error === INVALID_NUMBER) return "notOnWhatsapp";
+      await alertStaff(kind, b, out.error);
+      return "ok";
+    }
+    if (out.status === "delivered" || out.status === "read") return "ok";
+
+    const r = repo();
+    while (Date.now() < deadline) {
+      await new Promise((ok) => setTimeout(ok, Math.min(POLL_MS, Math.max(0, deadline - Date.now()))));
+      const [row, live] = await Promise.all([
+        r.getWhatsappMessage({ id: out.id }).catch(() => null),
+        ycloud<YcloudMessage>(API_KEY, `/whatsapp/messages/${encodeURIComponent(out.providerId)}`, { timeoutMs: 3_000 }),
+      ]);
+      // YCloud's own answer may be ahead of the webhook: keep the record in step
+      let status = row?.status ?? "accepted";
+      let error = row?.error ?? null;
+      if (live.ok) {
+        const ls = normalize(live.data.status);
+        if (advances(status, ls)) {
+          status = ls;
+          error = ls === "failed" ? explain(live.data.errorCode ?? "", live.data.errorMessage ?? "") : null;
+          await r.updateWhatsappMessage({ id: out.id }, { status, error }).catch(() => null);
+        }
+      }
+      if (status === "delivered" || status === "read") return "ok";
+      if (status === "failed") {
+        if (error === NOT_ON_WHATSAPP) return "notOnWhatsapp";
+        await alertStaff(kind, b, error ?? "Messaggio non consegnato");
+        return "ok";
+      }
+    }
+    // a failure the webhook recorded right at the deadline stayed silent there: the booking stands, so tell the staff
+    const last = await r.getWhatsappMessage({ id: out.id }).catch(() => null);
+    if (last?.status === "failed") await alertStaff(kind, b, last.error ?? "Messaggio non consegnato");
+    return "ok";
+  } catch (e) {
+    await logError("Verifica del numero WhatsApp non riuscita", e, { booking: b.id });
+    return "ok";
+  }
 }
 
 /**
@@ -257,7 +337,9 @@ export async function handleWebhookEvent(event: YcloudEvent) {
     return;
   }
 
-  const match = m.externalId ? { id: m.externalId } : m.id ? { providerId: m.id } : null;
+  const verifying = m.externalId?.startsWith(VERIFY_PREFIX) ?? false;
+  const ownId = verifying ? m.externalId!.slice(VERIFY_PREFIX.length) : m.externalId;
+  const match = ownId ? { id: ownId } : m.id ? { providerId: m.id } : null;
   if (!match) return;
   const current = await r.getWhatsappMessage(match);
   if (!current || !advances(current.status, status)) return;
@@ -265,7 +347,9 @@ export async function handleWebhookEvent(event: YcloudEvent) {
   const error = status === "failed" ? explain(m.errorCode ?? "", m.errorMessage ?? "") : null;
   const updated = await r.updateWhatsappMessage({ id: current.id }, { status, error, provider_id: current.provider_id ?? m.id ?? null });
 
-  if (updated && status === "failed") {
+  // while a new guest is still waiting, verifyGuestPhone decides (and alerts the staff if needed)
+  const guestWaiting = verifying && Date.now() - Date.parse(current.created_at) < VERIFY_WAIT_MS;
+  if (updated && status === "failed" && !guestWaiting) {
     const b = await r.getBooking(updated.booking_id);
     if (b) await alertStaff(updated.kind, b, error ?? "Messaggio non consegnato");
   }

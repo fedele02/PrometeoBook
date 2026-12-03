@@ -6,6 +6,9 @@ import { BookingWizard } from "@/components/booking/BookingWizard";
 import { MyBookings } from "@/components/booking/MyBookings";
 import { isWhatsappAuto } from "@/lib/whatsapp";
 
+// booking a new number waits for WhatsApp's answer (up to 20 s, see verifyGuestPhone)
+export const maxDuration = 60;
+
 export const metadata: Metadata = {
   title: "Prenota un tavolo",
   description: "Prenota il tuo tavolo al Prometeo Fine Dining di Matera: scegli persone, giorno e orario.",

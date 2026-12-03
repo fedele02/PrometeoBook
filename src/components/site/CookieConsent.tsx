@@ -10,6 +10,8 @@ import {
   closePreferences,
   type CookieChoice,
   GOOGLE_TAG_ID,
+  GOOGLE_TAGS,
+  GTM_ID,
   isPrivatePath,
   openPreferences,
   readChoice,
@@ -56,16 +58,17 @@ export function CookieConsent() {
   const active = tagChoice !== null && !isPrivatePath(pathname);
 
   useEffect(() => {
-    if (!GOOGLE_TAG_ID || !active || !tagChoice) return;
+    if (!GOOGLE_TAGS || !active || !tagChoice) return;
     startGoogleTag(tagChoice);
     sendPageView();
   }, [active, tagChoice, pathname]);
 
-  if (!GOOGLE_TAG_ID) return null;
+  if (!GOOGLE_TAGS) return null;
 
   return (
     <>
-      {active && <Script src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GOOGLE_TAG_ID)}`} />}
+      {active && GOOGLE_TAG_ID && <Script src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GOOGLE_TAG_ID)}`} />}
+      {active && GTM_ID && <Script src={`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(GTM_ID)}`} />}
       {(choice === null || reopened) && (
         <Banner
           t={pathname.startsWith("/en") ? TEXT.en : TEXT.it}
@@ -175,7 +178,7 @@ function Banner({ t, onClose, initial }: { t: typeof TEXT.it; onClose: () => voi
 /** Footer link: the visitor can change their mind at any time. */
 export function CookiePreferencesButton({ className = "cursor-pointer py-2 hover:text-cream" }: { className?: string }) {
   const pathname = usePathname();
-  if (!GOOGLE_TAG_ID) return null;
+  if (!GOOGLE_TAGS) return null;
   return (
     <button type="button" onClick={openPreferences} className={className}>
       {pathname.startsWith("/en") ? "Cookie preferences" : "Preferenze cookie"}

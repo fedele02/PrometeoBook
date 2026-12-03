@@ -9,7 +9,7 @@ import { birthdayStatus, coversByService, guestCanManage, onlineStatus, phoneKey
 import { repo } from "@/lib/data";
 import { SlotFullError } from "@/lib/data/repo";
 import { announce } from "@/lib/events";
-import { sendWhatsappOrAlert } from "@/lib/whatsapp";
+import { isWhatsappAuto, sendWhatsappOrAlert, verifyGuestPhone } from "@/lib/whatsapp";
 import { promotionFor } from "@/lib/promotions";
 import { dayState, formatDateLong, isBookableDate, isValidDate, serviceLabel, slotsForDate } from "@/lib/time";
 import type { AppliedPromotion, OnlineStatus, Settings } from "@/lib/types";
@@ -76,7 +76,8 @@ export type BookingInput = z.input<typeof bookingSchema>;
 export type BookingResult =
   /** status: confirmed at once (small party) or a request for the staff; promotion: the discount saved on it */
   | { ok: true; token: string; status: OnlineStatus; promotion: AppliedPromotion | null }
-  | { ok: false; error: string; field?: string; slotFull?: boolean };
+  /** notOnWhatsapp: the number is not on WhatsApp, nothing was booked (the guest corrects it or calls) */
+  | { ok: false; error: string; field?: string; slotFull?: boolean; notOnWhatsapp?: true };
 
 /** Rules shared by a new booking and a guest's change. Returns an error or null. */
 async function checkSlot(
@@ -129,15 +130,32 @@ export async function submitBooking(input: BookingInput): Promise<BookingResult>
   const status = onlineStatus(s, b.people);
   // the discount of that date and time, saved on the booking as it is now
   const promotion = promotionFor(s, b.date, b.time);
+  // new numbers are checked on WhatsApp before the booking stands; known ones go straight through
+  const ip = await clientIp();
+  const verify = isWhatsappAuto(s) && !(await r.isKnownPhone(b.phone).catch(() => false));
+  if (verify && blocked(ip)) return { ok: false, error: "Troppi tentativi con numeri non validi. Riprova più tardi o chiamaci." };
   try {
     const booking = await r.createBooking(
       { date: b.date, time: b.time, people: b.people, name: b.name, phone: b.phone, email: "", notes: b.notes, status, source: "web", promotion },
       s.booking.maxCoversPerService,
     );
+    const kind = status === "confirmed" ? "confirmed" : "requested";
+    // the seats are held while WhatsApp answers; the staff hear of the booking only once it stands
+    if (verify && (await verifyGuestPhone(kind, booking, s)) === "notOnWhatsapp") {
+      miss(ip);
+      // the guest is told nothing was booked: a failed delete must not leave silent seats taken
+      await r.deleteBooking(booking.id).catch((e) => logError("Prenotazione con numero non su WhatsApp non cancellata", e, { booking: booking.id }));
+      return {
+        ok: false,
+        field: "phone",
+        error: "Questo numero non risulta su WhatsApp. Controllalo o chiamaci per prenotare.",
+        notOnWhatsapp: true,
+      };
+    }
     after(() =>
       Promise.all([
         announce({ type: status === "confirmed" ? "autoConfirmed" : "requested", booking }),
-        sendWhatsappOrAlert(status === "confirmed" ? "confirmed" : "requested", booking, s),
+        verify ? null : sendWhatsappOrAlert(kind, booking, s),
         s.birthday.enabled && b.birthdayConsent ? saveBirthdayConsent(b) : null,
       ]),
     );

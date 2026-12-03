@@ -52,8 +52,8 @@ export function useEventLive(event: EventSettings) {
   return today !== "" && isEventLive(event, today);
 }
 
-/** Locks the page behind a dialog, closes it with Escape and gives focus back at the end. */
-export function useDialog(open: boolean, onClose: () => void) {
+/** Locks the page behind a dialog, closes it with Escape and gives focus back at the end (unless the caller moves it itself). */
+export function useDialog(open: boolean, onClose: () => void, returnFocus = true) {
   useEffect(() => {
     if (!open) return;
     const from = document.activeElement as HTMLElement | null;
@@ -64,9 +64,9 @@ export function useDialog(open: boolean, onClose: () => void) {
     return () => {
       document.documentElement.style.overflow = prev;
       removeEventListener("keydown", onKey);
-      from?.focus?.();
+      if (returnFocus) from?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open, onClose, returnFocus]);
 }
 
 /** Small pill on the poster: says out loud that it can be enlarged. */
