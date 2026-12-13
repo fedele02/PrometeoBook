@@ -1,12 +1,8 @@
 {
-  "0": "types.ts",
-  "4": "index.ts",
+  "2": "time.ts",
   "6": "BookingWizard.tsx",
-  "7": "package.json",
-  "8": "[code]/page.tsx",
-  "20": "Messaggi WhatsApp da far approvare a Meta",
-  "21": "BookingsBoard.tsx",
-  "34": "MenuView.tsx",
-  "38": "2026-10-19_modifiche-cliente.sql",
-  "39": "public.bookings"
+  "23": "MenuEditor.tsx",
+  "27": "PromotionsManager.tsx",
+  "43": "birthday.ts",
+  "49": "logError"
 }

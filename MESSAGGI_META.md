@@ -3,113 +3,144 @@
 Bozza **da approvare col cliente** prima dell'invio. Ogni messaggio è **in italiano e in inglese nello stesso messaggio** e dà del **Lei** al cliente.
 I testi veri sono in `src/lib/whatsapp/templates.ts`: questo file li riporta per leggerli comodamente.
 Le parti tra doppie graffe `{{1}}`, `{{2}}`… sono i dati che cambiano a ogni prenotazione.
-Una volta approvato, un testo non si può più modificare: se serve cambiarlo si crea un modello nuovo (`_bi_v2`).
+Una volta approvato, un testo non si può più modificare: se serve cambiarlo si crea un modello nuovo (nome con la versione successiva).
 
 ## Che cosa finisce al posto delle variabili
 
+Nei messaggi delle prenotazioni ogni lingua ha le sue variabili: prima quelle della parte italiana, poi quelle della parte inglese.
+
 | Variabile | Cosa contiene | Esempio |
 |---|---|---|
-| `{{1}}` | nome e cognome come li ha scritti il cliente | Mario Rossi |
-| `{{2}}` | giorno in italiano e in inglese | Sabato 18 ottobre / Saturday 18 October |
-| `{{3}}` | orario | 21:00 |
-| `{{4}}` | numero di persone, solo la cifra | 4 |
-| `{{5}}` | solo nella conferma: indirizzo | Via Michele Torraca 10, Matera |
+| nome | nome e cognome come li ha scritti il cliente (una volta per lingua) | Mario Rossi |
+| giorno (it / en) | il giorno, in italiano nella parte italiana e in inglese in quella inglese | Sabato 18 ottobre · Saturday 18 October |
+| ora | orario | 21:00 |
+| persone | numero di persone, solo la cifra | 4 |
+| indirizzo | solo nella conferma | Via Michele Torraca 10, Matera |
 
-Ogni variabile compare una sola volta: il nome apre il messaggio per tutte e due le lingue e i dettagli (data, ora, persone) sono in comune. Il messaggio di rifiuto usa solo il nome.
-Il link non sta nel testo: è il **pulsante** sotto il messaggio. Quando lo staff invia il messaggio a mano, il pulsante diventa un link scritto in fondo (“usi il link qui sotto / please use the link below”).
+Tra la parte italiana e quella inglese ci sono **due righe vuote**, senza barre o altri separatori (Meta non accetta più di due “a capo” di fila, quindi il vuoto è fatto con una riga che contiene uno spazio invisibile). Il messaggio di rifiuto usa solo il nome.
+Il link non sta nel testo: è il **pulsante** sotto il messaggio. Quando lo staff invia il messaggio a mano, il pulsante diventa un link scritto in fondo (“usi il link qui sotto” / “please use the link below”).
 
 ---
 
 ## 1. Richiesta ricevuta
-Nome modello: `prenotazione_ricevuta_bi_v1` · Categoria: Utility · Lingua: Italiano
+Nome modello: `prenotazione_ricevuta_bi_v2` · Categoria: Utility · Lingua: Italiano
 
 ```
-Gentile / Dear {{1}},
+Gentile {{1}},
 
 abbiamo ricevuto la Sua richiesta di prenotazione.
-We have received your booking request.
 
-Data / Date: {{2}}
-Ora / Time: {{3}}
-Persone / Guests: {{4}}
+Data: {{2}}
+Ora: {{3}}
+Persone: {{4}}
 
 La prenotazione non è ancora confermata: stiamo verificando la disponibilità e Le risponderemo al più presto qui su WhatsApp.
+
+
+Dear {{5}},
+
+We have received your booking request.
+
+Date: {{6}}
+Time: {{7}}
+Guests: {{8}}
 
 Your booking is not confirmed yet: we are checking availability and will reply to you here on WhatsApp shortly.
 ```
 
 Piè di pagina: `Prometeo Fine Dining · Matera`
-Pulsante (link): `Gestisci / Manage` → `https://DOMINIO/p/{{1}}` (codice d'esempio per Meta: `K7M2QX9T`)
+Pulsante (link): `Gestisci · Manage` → `https://DOMINIO/p/{{1}}` (codice d'esempio per Meta: `K7M2QX9T`)
 
 ---
 
 ## 2. Prenotazione confermata
-Nome modello: `prenotazione_confermata_bi_v1` · Categoria: Utility · Lingua: Italiano
+Nome modello: `prenotazione_confermata_bi_v2` · Categoria: Utility · Lingua: Italiano
 
 ```
-Gentile / Dear {{1}},
+Gentile {{1}},
 
 la Sua prenotazione è confermata.
-Your booking is confirmed.
 
-Data / Date: {{2}}
-Ora / Time: {{3}}
-Persone / Guests: {{4}}
-Indirizzo / Address: {{5}}
+Data: {{2}}
+Ora: {{3}}
+Persone: {{4}}
+Indirizzo: {{5}}
 
 La aspettiamo. Se desidera modificare o annullare la prenotazione, utilizzi il pulsante qui sotto.
+
+
+Dear {{6}},
+
+Your booking is confirmed.
+
+Date: {{7}}
+Time: {{8}}
+Guests: {{9}}
+Address: {{10}}
 
 We look forward to welcoming you. If you wish to change or cancel your booking, please use the button below.
 ```
 
 Piè di pagina: `Prometeo Fine Dining · Matera`
-Pulsante (link): `Gestisci / Manage` → `https://DOMINIO/p/{{1}}`
+Pulsante (link): `Gestisci · Manage` → `https://DOMINIO/p/{{1}}`
 
 ---
 
 ## 3. Richiesta non accettata
-Nome modello: `prenotazione_non_accettata_bi_v1` · Categoria: Utility · Lingua: Italiano
+Nome modello: `prenotazione_non_accettata_bi_v2` · Categoria: Utility · Lingua: Italiano
 
-Nessun dettaglio e **nessun motivo**: c'è solo il nome del cliente.
+Nessun dettaglio e **nessun motivo**: c'è solo il nome del cliente, una volta per lingua.
 
 ```
-Gentile / Dear {{1}},
+Gentile {{1}},
 
 purtroppo non possiamo accettare la Sua richiesta di prenotazione.
-Unfortunately we are unable to accept your booking request.
 
 Ci scusiamo per l'inconveniente. Se lo desidera, può scegliere un altro giorno o un altro orario dal nostro sito.
+
+
+Dear {{2}},
+
+Unfortunately we are unable to accept your booking request.
 
 We apologise for the inconvenience. If you wish, you can choose another day or time on our website.
 ```
 
 Piè di pagina: `Prometeo Fine Dining · Matera`
-Pulsante (link): `Prenota / Book` → `https://DOMINIO/prenota` (link fisso)
+Pulsante (link): `Prenota · Book` → `https://DOMINIO/prenota` (link fisso)
 
-In Gestione, *Rifiuta* fa scegliere tra **Messaggio standard** (questo, parte da solo) e **Scrivo io il messaggio** (testo libero che inizia con “Gentile / Dear Mario Rossi,” e parte solo a mano).
+In Gestione, *Rifiuta* fa scegliere tra **Messaggio standard** (questo, parte da solo) e **Scrivo io il messaggio** (testo libero che inizia con “Gentile Mario Rossi,” e parte solo a mano).
 
 ---
 
 ## 4. Prenotazione annullata
-Nome modello: `prenotazione_annullata_bi_v1` · Categoria: Utility · Lingua: Italiano
+Nome modello: `prenotazione_annullata_bi_v2` · Categoria: Utility · Lingua: Italiano
 
 ```
-Gentile / Dear {{1}},
+Gentile {{1}},
 
 Le confermiamo che la Sua prenotazione è stata annullata.
-We confirm that your booking has been cancelled.
 
-Data / Date: {{2}}
-Ora / Time: {{3}}
-Persone / Guests: {{4}}
+Data: {{2}}
+Ora: {{3}}
+Persone: {{4}}
 
 Se ha bisogno di aiuto o desidera spostarla a un'altra data, risponda a questo messaggio o ci chiami. Sarà un piacere accoglierLa presto.
+
+
+Dear {{5}},
+
+We confirm that your booking has been cancelled.
+
+Date: {{6}}
+Time: {{7}}
+Guests: {{8}}
 
 If you need help or would like to move it to another date, simply reply to this message or give us a call. We hope to welcome you soon.
 ```
 
 Piè di pagina: `Prometeo Fine Dining · Matera`
-Pulsante (link): `Prenota / Book` → `https://DOMINIO/prenota` (link fisso)
+Pulsante (link): `Prenota · Book` → `https://DOMINIO/prenota` (link fisso)
 
 ---
 
@@ -164,7 +195,7 @@ Meta chiede per il marketing un modo per smettere di riceverli: la riga STOP. Ch
 2. **Fai approvare i testi al cliente**: leggete insieme questo file e correggete quello che non va (le correzioni vanno poi riportate in `src/lib/whatsapp/templates.ts`).
 3. **Aggiungi il metodo di pagamento su Meta** (Business Manager → Pagamenti WhatsApp): senza, i messaggi automatici non partono.
 4. **Decidi il dominio definitivo** e mettilo in `NEXT_PUBLIC_SITE_URL` in `.env.local` e su Vercel. Il link del pulsante resta fissato da Meta e non si cambia più.
-5. ~~Inviali a Meta~~ — fatto: i 4 modelli delle prenotazioni e gli auguri `_v3` (26/10/2026) sono in revisione; webhook con le risposte STOP attivo. Controlla con `npm run whatsapp -- check`.
+5. ~~Inviali a Meta~~ — fatto: i 4 modelli delle prenotazioni `_bi_v1` e gli auguri `_v3` (26/10/2026) sono stati inviati; i `_bi_v2` con l'italiano sopra e l'inglese sotto vanno inviati con `npm run whatsapp -- templates`; webhook con le risposte STOP attivo. Controlla con `npm run whatsapp -- check`.
 6. **Aspetta l'approvazione**: di solito entro 24 ore. Controlla con `npm run whatsapp -- check`.
-7. **Se Meta ne boccia uno**: in YCloud → Templates leggi il motivo, correggi il testo e rinvia con un nome nuovo (`_bi_v2`). Le cause più comuni sono un testo che sembra promozionale, una variabile attaccata all'inizio o alla fine, o un link che non porta al sito.
+7. **Se Meta ne boccia uno**: in YCloud → Templates leggi il motivo, correggi il testo e rinvia con un nome nuovo (versione successiva). Le cause più comuni sono un testo che sembra promozionale, una variabile attaccata all'inizio o alla fine, o un link che non porta al sito.
 8. **Prova**: `npm run whatsapp -- test +39…` manda un messaggio vero, a pagamento.

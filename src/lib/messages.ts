@@ -21,19 +21,19 @@ export const DECLINE_MESSAGES: { id: DeclineMessage; label: string }[] = [
 export const manageUrl = (b: Pick<Booking, "manage_token" | "short_code">) =>
   b.short_code ? `${SITE_URL}/p/${b.short_code}` : `${SITE_URL}/prenotazione/${b.manage_token}`;
 
-/** "Sabato 18 ottobre / Saturday 18 October": every message is in Italian and English */
-const bothDates = (d: string) => `${capitalize(formatDateLong(d))} / ${formatDateLongEn(d)}`;
 const address = (s: Settings) => [s.address, s.city].filter(Boolean).join(", ");
 
 type MessageBooking = Pick<Booking, "name" | "people" | "date" | "time" | "manage_token" | "short_code">;
 
-/** Values for the template variables {{1}}, {{2}}… in order. */
+/**
+ * Values for the template variables {{1}}, {{2}}… in order: the Italian ones first, then the
+ * English ones (name, day, time, guests and, in the confirmation, the address, once per language).
+ */
 export function templateValues(kind: WhatsappKind, b: MessageBooking, s: Settings): string[] {
   const name = b.name.trim();
-  if (kind === "declined") return [name];
-  const common = [name, bothDates(b.date), b.time, String(b.people)];
-  if (kind === "confirmed") return [...common, address(s)];
-  return common;
+  if (kind === "declined") return [name, name];
+  const details = (day: string) => [name, day, b.time, String(b.people), ...(kind === "confirmed" ? [address(s)] : [])];
+  return [...details(capitalize(formatDateLong(b.date))), ...details(formatDateLongEn(b.date))];
 }
 
 /** The message exactly as the guest receives it: used for the preview and for sending it by hand. */
@@ -70,7 +70,7 @@ export const birthdayText = (name: string, birthday: string, terms: BirthdayTerm
 export const birthdayTooLong = (values: string[]) => filledBody(BIRTHDAY_TEMPLATE, values).length > BODY_MAX;
 
 /** Start of a free-text message ("Scrivo io il messaggio"): only sent by hand. */
-export const customStart = (b: Pick<Booking, "name">) => `Gentile / Dear ${b.name.trim()},\n\n`;
+export const customStart = (b: Pick<Booking, "name">) => `Gentile ${b.name.trim()},\n\n`;
 
 export const WA_KIND_LABEL: Record<WhatsappKind, string> = {
   requested: "Richiesta ricevuta",

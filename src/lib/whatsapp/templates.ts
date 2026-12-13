@@ -29,64 +29,94 @@ export type TemplateDef = {
   button: { text: string; path: string; withCode: boolean };
 };
 
-// Every message is in Italian and English, formal ("Lei"). Each variable appears once,
-// so the guest's name opens both languages and the details are shared.
-const SAMPLE = ["Mario Rossi", "Sabato 18 ottobre / Saturday 18 October", "21:00", "4"];
-const DETAILS = "Data / Date: {{2}}\nOra / Time: {{3}}\nPersone / Guests: {{4}}";
+// The booking messages are formal ("Lei"): the Italian text first, two blank lines, then the English
+// one, with no "/" between the languages. Each language has its own variables (name, day, time,
+// guests, and the address in the confirmation): Italian {{1}}…, English after them.
 const paragraphs = (...p: string[]) => p.join("\n\n");
+// Meta refuses more than two new lines in a row: a line holding a non-breaking space keeps the gap
+const bilingual = (it: string, en: string) => `${it}\n\n \n\n${en}`;
+const IT_SAMPLE = ["Mario Rossi", "Sabato 18 ottobre", "21:00", "4"];
+const EN_SAMPLE = ["Mario Rossi", "Saturday 18 October", "21:00", "4"];
 
 export const TEMPLATES: Record<WhatsappKind, TemplateDef> = {
   requested: {
     kind: "requested",
-    name: "prenotazione_ricevuta_bi_v1",
-    body: paragraphs(
-      "Gentile / Dear {{1}},",
-      "abbiamo ricevuto la Sua richiesta di prenotazione.\nWe have received your booking request.",
-      DETAILS,
-      "La prenotazione non è ancora confermata: stiamo verificando la disponibilità e Le risponderemo al più presto qui su WhatsApp.",
-      "Your booking is not confirmed yet: we are checking availability and will reply to you here on WhatsApp shortly.",
+    name: "prenotazione_ricevuta_bi_v2",
+    body: bilingual(
+      paragraphs(
+        "Gentile {{1}},",
+        "abbiamo ricevuto la Sua richiesta di prenotazione.",
+        "Data: {{2}}\nOra: {{3}}\nPersone: {{4}}",
+        "La prenotazione non è ancora confermata: stiamo verificando la disponibilità e Le risponderemo al più presto qui su WhatsApp.",
+      ),
+      paragraphs(
+        "Dear {{5}},",
+        "We have received your booking request.",
+        "Date: {{6}}\nTime: {{7}}\nGuests: {{8}}",
+        "Your booking is not confirmed yet: we are checking availability and will reply to you here on WhatsApp shortly.",
+      ),
     ),
-    example: SAMPLE,
-    button: { text: "Gestisci / Manage", path: "/p/", withCode: true },
+    example: [...IT_SAMPLE, ...EN_SAMPLE],
+    button: { text: "Gestisci · Manage", path: "/p/", withCode: true },
   },
   confirmed: {
     kind: "confirmed",
-    name: "prenotazione_confermata_bi_v1",
-    body: paragraphs(
-      "Gentile / Dear {{1}},",
-      "la Sua prenotazione è confermata.\nYour booking is confirmed.",
-      `${DETAILS}\nIndirizzo / Address: {{5}}`,
-      "La aspettiamo. Se desidera modificare o annullare la prenotazione, utilizzi il pulsante qui sotto.",
-      "We look forward to welcoming you. If you wish to change or cancel your booking, please use the button below.",
+    name: "prenotazione_confermata_bi_v2",
+    body: bilingual(
+      paragraphs(
+        "Gentile {{1}},",
+        "la Sua prenotazione è confermata.",
+        "Data: {{2}}\nOra: {{3}}\nPersone: {{4}}\nIndirizzo: {{5}}",
+        "La aspettiamo. Se desidera modificare o annullare la prenotazione, utilizzi il pulsante qui sotto.",
+      ),
+      paragraphs(
+        "Dear {{6}},",
+        "Your booking is confirmed.",
+        "Date: {{7}}\nTime: {{8}}\nGuests: {{9}}\nAddress: {{10}}",
+        "We look forward to welcoming you. If you wish to change or cancel your booking, please use the button below.",
+      ),
     ),
-    example: [...SAMPLE, "Via Michele Torraca 10, Matera"],
-    button: { text: "Gestisci / Manage", path: "/p/", withCode: true },
+    example: [...IT_SAMPLE, "Via Michele Torraca 10, Matera", ...EN_SAMPLE, "Via Michele Torraca 10, Matera"],
+    button: { text: "Gestisci · Manage", path: "/p/", withCode: true },
   },
   declined: {
     kind: "declined",
-    name: "prenotazione_non_accettata_bi_v1",
-    body: paragraphs(
-      "Gentile / Dear {{1}},",
-      "purtroppo non possiamo accettare la Sua richiesta di prenotazione.\nUnfortunately we are unable to accept your booking request.",
-      "Ci scusiamo per l'inconveniente. Se lo desidera, può scegliere un altro giorno o un altro orario dal nostro sito.",
-      "We apologise for the inconvenience. If you wish, you can choose another day or time on our website.",
+    name: "prenotazione_non_accettata_bi_v2",
+    body: bilingual(
+      paragraphs(
+        "Gentile {{1}},",
+        "purtroppo non possiamo accettare la Sua richiesta di prenotazione.",
+        "Ci scusiamo per l'inconveniente. Se lo desidera, può scegliere un altro giorno o un altro orario dal nostro sito.",
+      ),
+      paragraphs(
+        "Dear {{2}},",
+        "Unfortunately we are unable to accept your booking request.",
+        "We apologise for the inconvenience. If you wish, you can choose another day or time on our website.",
+      ),
     ),
-    // no details and no reason: only the guest's name
-    example: SAMPLE.slice(0, 1),
-    button: { text: "Prenota / Book", path: "/prenota", withCode: false },
+    // no details and no reason: only the guest's name, once per language
+    example: [IT_SAMPLE[0], EN_SAMPLE[0]],
+    button: { text: "Prenota · Book", path: "/prenota", withCode: false },
   },
   cancelled: {
     kind: "cancelled",
-    name: "prenotazione_annullata_bi_v1",
-    body: paragraphs(
-      "Gentile / Dear {{1}},",
-      "Le confermiamo che la Sua prenotazione è stata annullata.\nWe confirm that your booking has been cancelled.",
-      DETAILS,
-      "Se ha bisogno di aiuto o desidera spostarla a un'altra data, risponda a questo messaggio o ci chiami. Sarà un piacere accoglierLa presto.",
-      "If you need help or would like to move it to another date, simply reply to this message or give us a call. We hope to welcome you soon.",
+    name: "prenotazione_annullata_bi_v2",
+    body: bilingual(
+      paragraphs(
+        "Gentile {{1}},",
+        "Le confermiamo che la Sua prenotazione è stata annullata.",
+        "Data: {{2}}\nOra: {{3}}\nPersone: {{4}}",
+        "Se ha bisogno di aiuto o desidera spostarla a un'altra data, risponda a questo messaggio o ci chiami. Sarà un piacere accoglierLa presto.",
+      ),
+      paragraphs(
+        "Dear {{5}},",
+        "We confirm that your booking has been cancelled.",
+        "Date: {{6}}\nTime: {{7}}\nGuests: {{8}}",
+        "If you need help or would like to move it to another date, simply reply to this message or give us a call. We hope to welcome you soon.",
+      ),
     ),
-    example: SAMPLE,
-    button: { text: "Prenota / Book", path: "/prenota", withCode: false },
+    example: [...IT_SAMPLE, ...EN_SAMPLE],
+    button: { text: "Prenota · Book", path: "/prenota", withCode: false },
   },
 };
 
