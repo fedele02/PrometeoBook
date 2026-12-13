@@ -30,9 +30,9 @@
     "semantic_hash": "cadc5ac56097378afea2d7fc34614dee"
   },
   "src/app/(site)/layout.tsx": {
-    "mtime": 1797071149.642743,
-    "seen": 1797071163.7637851,
-    "ast_hash": "201dd398f55373b6e294749b1ab2784c",
+    "mtime": 1797172589.773293,
+    "seen": 1797172902.5584717,
+    "ast_hash": "0d510cb80fb51cb1f5b25e4ee456efc1",
     "semantic_hash": ""
   },
   "src/app/(site)/menu/page.tsx": {
@@ -42,21 +42,21 @@
     "semantic_hash": ""
   },
   "src/app/(site)/page.tsx": {
-    "mtime": 1797071149.6496656,
-    "seen": 1797071163.7637851,
-    "ast_hash": "b4969468fac2a685e07718afbdf0d8b1",
+    "mtime": 1797172635.343577,
+    "seen": 1797172902.5584717,
+    "ast_hash": "4ea0f8667b63f07a704fe8225175695d",
     "semantic_hash": ""
   },
   "src/app/(site)/prenota/actions.ts": {
-    "mtime": 1797071149.6531122,
-    "seen": 1797071163.7637851,
-    "ast_hash": "ff7e18e0d04a1df3ff4983c00a49cb75",
+    "mtime": 1797172691.608483,
+    "seen": 1797172902.5584717,
+    "ast_hash": "c0bae33bfedbe33ece1197372e973bfd",
     "semantic_hash": ""
   },
   "src/app/(site)/prenota/page.tsx": {
-    "mtime": 1797071149.656111,
-    "seen": 1797071163.7637851,
-    "ast_hash": "ec46fba365c89378e3dd269f5122d555",
+    "mtime": 1797172696.4305358,
+    "seen": 1797172902.5584717,
+    "ast_hash": "2fbfcab2b8a06731a45434241c1d78bb",
     "semantic_hash": ""
   },
   "src/app/(site)/privacy/page.tsx": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   "src/app/sitemap.ts": {
-    "mtime": 1797071149.678758,
-    "seen": 1797071163.7637851,
-    "ast_hash": "1e111dd2ff7fdcf9af743965ce558c20",
+    "mtime": 1797172684.7833638,
+    "seen": 1797172902.5584717,
+    "ast_hash": "3d4d6ffd5a7bb5ba892fba6d5d4c72e4",
     "semantic_hash": ""
   },
   "src/components/Icons.tsx": {
@@ -108,15 +108,15 @@
     "semantic_hash": "a0bb50b40ded5d4873a3a6d9befaf181"
   },
   "src/components/admin/AdminNav.tsx": {
-    "mtime": 1797071149.6843817,
-    "seen": 1797071163.7637851,
-    "ast_hash": "c0d49d315a2c83cd3f27aa555ddc73c9",
+    "mtime": 1797172293.0827887,
+    "seen": 1797172378.2045095,
+    "ast_hash": "2cb26f08cb0a42cb96e12f2deccc20cf",
     "semantic_hash": ""
   },
   "src/components/admin/BookingsBoard.tsx": {
-    "mtime": 1797071149.6843817,
-    "seen": 1797071163.7637851,
-    "ast_hash": "36f4643f38562a456f0a208dff2ac22c",
+    "mtime": 1797172883.9201336,
+    "seen": 1797172902.5584717,
+    "ast_hash": "f0aa5007373e15aaf6d6b201ad4a4711",
     "semantic_hash": ""
   },
   "src/components/admin/ImagePicker.tsx": {
@@ -144,9 +144,9 @@
     "semantic_hash": "fb30add3f587ba5fbe47e7050d19dd59"
   },
   "src/components/admin/SettingsForm.tsx": {
-    "mtime": 1797071149.702103,
-    "seen": 1797071163.7637851,
-    "ast_hash": "dfd8064d2612d12bcc9339b053047dfb",
+    "mtime": 1797172293.0827887,
+    "seen": 1797172378.2045095,
+    "ast_hash": "81a17b7d305d359cbc3a7f1f09933338",
     "semantic_hash": ""
   },
   "src/components/admin/ui.tsx": {
@@ -156,15 +156,15 @@
     "semantic_hash": "4b47e2ae52a0fa4a7843545333b1d54b"
   },
   "src/components/booking/BookingWizard.tsx": {
-    "mtime": 1797071149.7058372,
-    "seen": 1797071163.7637851,
-    "ast_hash": "1c20f9fe63227354adef0a2db3851944",
+    "mtime": 1797173824.3957145,
+    "seen": 1797174799.5537124,
+    "ast_hash": "f08678bc3e14b003059bb2e09f76875e",
     "semantic_hash": ""
   },
   "src/components/booking/Calendar.tsx": {
-    "mtime": 1797071149.7073407,
-    "seen": 1797071163.7637851,
-    "ast_hash": "433819e7660c0d97dbea45d627d28dbe",
+    "mtime": 1797172752.026857,
+    "seen": 1797172902.5584717,
+    "ast_hash": "c15765266e1553ef1f1903ee66624bed",
     "semantic_hash": ""
   },
   "src/components/booking/ics.ts": {
@@ -210,9 +210,9 @@
     "semantic_hash": ""
   },
   "src/components/site/MobileBar.tsx": {
-    "mtime": 1797071149.7330718,
-    "seen": 1797071163.7637851,
-    "ast_hash": "c76e59c19112c1bb75d13867bd2cae79",
+    "mtime": 1797172713.2706442,
+    "seen": 1797172902.5584717,
+    "ast_hash": "7cc12a9d70a81467eb32e8b1d9d16aa6",
     "semantic_hash": ""
   },
   "src/components/site/OpenNow.tsx": {
@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "src/components/site/SiteHeader.tsx": {
-    "mtime": 1797071149.7402952,
-    "seen": 1797071163.7637851,
-    "ast_hash": "ed1ff4b69999c27a9f9080f2f215c8d0",
+    "mtime": 1797172615.4685524,
+    "seen": 1797172902.5584717,
+    "ast_hash": "13488f183b98fe32b373cf3b6c44938c",
     "semantic_hash": ""
   },
   "src/lib/auth.ts": {
@@ -246,15 +246,15 @@
     "semantic_hash": ""
   },
   "src/lib/schemas.ts": {
-    "mtime": 1797071149.7657018,
-    "seen": 1797071163.7637851,
-    "ast_hash": "7f1abb855dcc85fac0e2a0483a339e98",
+    "mtime": 1797172293.0924723,
+    "seen": 1797172378.2045095,
+    "ast_hash": "1de291a84f781e964d6f54f2b3699fe1",
     "semantic_hash": ""
   },
   "src/lib/seed.ts": {
-    "mtime": 1797071149.766212,
-    "seen": 1797071163.7637851,
-    "ast_hash": "658eecc1ef7f55975f5788a0e6a926ff",
+    "mtime": 1797172293.0924723,
+    "seen": 1797172378.2045095,
+    "ast_hash": "49ac7148cb881d904dd02b88b8ecae5b",
     "semantic_hash": ""
   },
   "src/lib/site.ts": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "src/lib/types.ts": {
-    "mtime": 1797071149.7694051,
-    "seen": 1797071163.7637851,
-    "ast_hash": "9fbcdf2c6652adc43a47c8318e742401",
+    "mtime": 1797172562.4088876,
+    "seen": 1797172902.5584717,
+    "ast_hash": "4bab38e10fe0dcd9bbbc6a22c7256c98",
     "semantic_hash": ""
   },
   "src/proxy.ts": {
@@ -300,9 +300,9 @@
     "semantic_hash": ""
   },
   "supabase/schema.sql": {
-    "mtime": 1797071149.781583,
-    "seen": 1797071163.7637851,
-    "ast_hash": "d790a17cab6548f7ee2892a6b3364971",
+    "mtime": 1797172629.0253549,
+    "seen": 1797172902.5584717,
+    "ast_hash": "084cfd3910718a5184e162d165bd9ca6",
     "semantic_hash": ""
   },
   "tsconfig.json": {
@@ -324,15 +324,15 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1797071149.5572278,
-    "seen": 1797071163.7637851,
-    "ast_hash": "400a17d6a6a2aa436fd0c3405cf81fd9",
+    "mtime": 1797173055.3170056,
+    "seen": 1797173071.877843,
+    "ast_hash": "5d712c4f528ba903cc7c8f6abe8f80d9",
     "semantic_hash": ""
   },
   "design-system/prometeo-fine-dining/MASTER.md": {
-    "mtime": 1797071149.5599952,
-    "seen": 1797071163.7637851,
-    "ast_hash": "8fa9d64363286ce4386d3f6d10853bbe",
+    "mtime": 1797173055.3170056,
+    "seen": 1797173071.877843,
+    "ast_hash": "0972a509df4b1540e64cf63a5bc7b5f7",
     "semantic_hash": ""
   },
   "scripts/make-app-assets.ts": {
@@ -390,9 +390,9 @@
     "semantic_hash": ""
   },
   "src/app/gestore-prometeo-2026/(panel)/page.tsx": {
-    "mtime": 1792162134.4753897,
-    "seen": 1797071163.7637851,
-    "ast_hash": "b2232666764722b7c3792aa4e69ec9a7",
+    "mtime": 1797172886.6326537,
+    "seen": 1797172902.5584717,
+    "ast_hash": "197c109c4d23657e9a8128840395973d",
     "semantic_hash": ""
   },
   "src/app/gestore-prometeo-2026/(panel)/richieste/page.tsx": {
@@ -402,9 +402,9 @@
     "semantic_hash": ""
   },
   "src/app/gestore-prometeo-2026/actions.ts": {
-    "mtime": 1797071149.673308,
-    "seen": 1797071163.7637851,
-    "ast_hash": "6ec32553b7a6f92dda1fae710940a47a",
+    "mtime": 1797172293.0827887,
+    "seen": 1797172378.2045095,
+    "ast_hash": "9472e16ff2faa89d1e8ff36a14187c81",
     "semantic_hash": ""
   },
   "src/app/gestore-prometeo-2026/layout.tsx": {
@@ -438,9 +438,9 @@
     "semantic_hash": ""
   },
   "src/components/admin/RequestCard.tsx": {
-    "mtime": 1797071149.7003455,
-    "seen": 1797071163.7637851,
-    "ast_hash": "caa88ca88e9cb21b04f41af24bbaad66",
+    "mtime": 1797172883.918122,
+    "seen": 1797172902.5584717,
+    "ast_hash": "6ec874dc2252d0426150d9a6c5a4fc29",
     "semantic_hash": ""
   },
   "src/components/admin/RequestsList.tsx": {
@@ -462,9 +462,9 @@
     "semantic_hash": ""
   },
   "src/components/booking/ManageBooking.tsx": {
-    "mtime": 1797071149.7101073,
-    "seen": 1797071163.7637851,
-    "ast_hash": "cc503d66b8c206c77d597a0372f20b78",
+    "mtime": 1797172862.0277536,
+    "seen": 1797172902.5584717,
+    "ast_hash": "a39745b00972587e9a7c65caa619c5df",
     "semantic_hash": ""
   },
   "src/components/booking/MyBookings.tsx": {
@@ -474,9 +474,9 @@
     "semantic_hash": ""
   },
   "src/components/booking/parts.tsx": {
-    "mtime": 1797071149.7144318,
-    "seen": 1797071163.7637851,
-    "ast_hash": "0d9149e66ada765fbea0b2077ac797d6",
+    "mtime": 1797172765.3877826,
+    "seen": 1797172902.5584717,
+    "ast_hash": "7920a927806ac38a32a879f32f0c0918",
     "semantic_hash": ""
   },
   "src/lib/board.ts": {
@@ -528,9 +528,9 @@
     "semantic_hash": ""
   },
   "src/lib/whatsapp/templates.ts": {
-    "mtime": 1797072277.7254026,
-    "seen": 1797072341.7699864,
-    "ast_hash": "f32ce8181063ed82f378f691e0fc4917",
+    "mtime": 1797072406.6671832,
+    "seen": 1797169883.5928192,
+    "ast_hash": "8dbdd26a8813c27502a22730b98ac325",
     "semantic_hash": ""
   },
   "src/lib/whatsapp/ycloud.ts": {
@@ -648,9 +648,9 @@
     "semantic_hash": ""
   },
   "src/components/booking/GuestBookingSection.tsx": {
-    "mtime": 1797071149.708944,
-    "seen": 1797071163.7637851,
-    "ast_hash": "b94abda228f1c98ee33fb867e092573b",
+    "mtime": 1797172862.0277536,
+    "seen": 1797172902.5584717,
+    "ast_hash": "07a9f19a41a4e9cfbd2f618133f410d9",
     "semantic_hash": ""
   },
   "src/lib/short-code.ts": {
@@ -678,9 +678,9 @@
     "semantic_hash": ""
   },
   "MESSAGGI_META.md": {
-    "mtime": 1797072316.8877292,
-    "seen": 1797072341.7699864,
-    "ast_hash": "b8cac548987ea4fb5bf2ada2d3f56401",
+    "mtime": 1797072441.6254618,
+    "seen": 1797169883.5928192,
+    "ast_hash": "1c685e0ee54bd3a2810427b1a6f36d33",
     "semantic_hash": ""
   },
   "scripts/make-favicons.ts": {
@@ -726,9 +726,9 @@
     "semantic_hash": ""
   },
   "src/components/admin/PromoLine.tsx": {
-    "mtime": 1797071149.6958065,
-    "seen": 1797071163.7637851,
-    "ast_hash": "e07b8a2104b16d812b9eedff1cb392a7",
+    "mtime": 1797172883.916109,
+    "seen": 1797172902.5584717,
+    "ast_hash": "c73254ee4b30ca208b6ee9e90e460373",
     "semantic_hash": ""
   },
   "src/components/admin/PromotionsManager.tsx": {
@@ -834,9 +834,9 @@
     "semantic_hash": ""
   },
   "src/components/menu/MenuPages.tsx": {
-    "mtime": 1797071149.7297802,
-    "seen": 1797071163.7637851,
-    "ast_hash": "e68e8d242d254e96335152ab36b9eef6",
+    "mtime": 1797172635.3425765,
+    "seen": 1797172902.5584717,
+    "ast_hash": "bf322f23131d4b5bb01c238a1bad71a5",
     "semantic_hash": ""
   },
   "src/components/site/CookieConsent.tsx": {
@@ -876,33 +876,33 @@
     "semantic_hash": ""
   },
   "src/app/gestore-prometeo-2026/(panel)/locale/evento/page.tsx": {
-    "mtime": 1797071149.6704621,
-    "seen": 1797071163.7637851,
-    "ast_hash": "26bd9a6b19b69ac6207a336e41319936",
+    "mtime": 1797172293.0765717,
+    "seen": 1797172378.2045095,
+    "ast_hash": "f701ba97b0c08e8eab553c4785ad681c",
     "semantic_hash": ""
   },
   "src/components/admin/EventManager.tsx": {
-    "mtime": 1797071149.6843817,
-    "seen": 1797071163.7637851,
-    "ast_hash": "ad3651a57fcee70d615df3477169cfe9",
+    "mtime": 1797172293.0827887,
+    "seen": 1797172378.2045095,
+    "ast_hash": "7970f3a73527456d9fb5397f895323a0",
     "semantic_hash": ""
   },
   "src/components/event/EventBanner.tsx": {
-    "mtime": 1797071149.7144318,
-    "seen": 1797071163.7637851,
-    "ast_hash": "c12bb09ad7c537d3f1c4c234c82683e5",
+    "mtime": 1797173824.388826,
+    "seen": 1797174799.5537124,
+    "ast_hash": "06210db73e3253903042897262715745",
     "semantic_hash": ""
   },
   "src/components/event/EventPopup.tsx": {
-    "mtime": 1797071149.718632,
-    "seen": 1797071163.7637851,
-    "ast_hash": "ff5fd599f1e194c9d1b1e405348943d1",
+    "mtime": 1797173824.391825,
+    "seen": 1797174799.5537124,
+    "ast_hash": "f16b5d0742a8a0ca86d2d41a20b9f668",
     "semantic_hash": ""
   },
   "src/components/event/EventPoster.tsx": {
-    "mtime": 1797071149.719141,
-    "seen": 1797071163.7637851,
-    "ast_hash": "5fed957d6bf230465f2ca1de80534699",
+    "mtime": 1797172589.4348125,
+    "seen": 1797172902.5584717,
+    "ast_hash": "0f66795e5491a34ee11f2afc3e73ac44",
     "semantic_hash": ""
   },
   "src/components/legal/CookieNotice.tsx": {
@@ -930,9 +930,81 @@
     "semantic_hash": ""
   },
   "src/lib/event.ts": {
-    "mtime": 1797071149.7532854,
-    "seen": 1797071163.7637851,
-    "ast_hash": "8f40d55da1db0f2c436381a5d1dab843",
+    "mtime": 1797172293.0924723,
+    "seen": 1797172378.2045095,
+    "ast_hash": "0b04a30d0a5f4c5937c925c2a69ec059",
+    "semantic_hash": ""
+  },
+  "MILESTONE_EVENTI_ACCONTO.md": {
+    "mtime": 1797173064.1089256,
+    "seen": 1797173071.877843,
+    "ast_hash": "fec33252e063023dd509a9bcbccab699",
+    "semantic_hash": ""
+  },
+  "src/app/gestore-prometeo-2026/(panel)/locale/eventi/page.tsx": {
+    "mtime": 1797172293.0765717,
+    "seen": 1797172378.2045095,
+    "ast_hash": "80c8d69973f7e7544f28361de99669ea",
+    "semantic_hash": ""
+  },
+  "src/app/(site)/en/eventi/[slug]/page.tsx": {
+    "mtime": 1797172679.1291616,
+    "seen": 1797172902.5584717,
+    "ast_hash": "ef3ba260fb0f606488151b3e6942a853",
+    "semantic_hash": ""
+  },
+  "src/app/(site)/eventi/[slug]/page.tsx": {
+    "mtime": 1797172679.0232015,
+    "seen": 1797172902.5584717,
+    "ast_hash": "67148c557b0cfb85f6a9c83d1eef3376",
+    "semantic_hash": ""
+  },
+  "src/components/booking/EventBits.tsx": {
+    "mtime": 1797173824.3938248,
+    "seen": 1797174799.5537124,
+    "ast_hash": "d1f5b88816552758e9203026668fb471",
+    "semantic_hash": ""
+  },
+  "src/components/event/EventHero.tsx": {
+    "mtime": 1797174205.6047976,
+    "seen": 1797174799.5537124,
+    "ast_hash": "427deb5d0fdef98a3bfeecb0913a71c7",
+    "semantic_hash": ""
+  },
+  "src/components/event/EventList.tsx": {
+    "mtime": 1797172635.1948442,
+    "seen": 1797172902.5584717,
+    "ast_hash": "61ec5ecd2198393306b15d1dc867c021",
+    "semantic_hash": ""
+  },
+  "src/components/event/EventPage.tsx": {
+    "mtime": 1797172678.9458761,
+    "seen": 1797172902.5584717,
+    "ast_hash": "ab548e841e18254c6cbc2725cb500a7f",
+    "semantic_hash": ""
+  },
+  "src/components/event/EventPageParts.tsx": {
+    "mtime": 1797173824.3908267,
+    "seen": 1797174799.5537124,
+    "ast_hash": "bfcd3c7d958ea23515409ef486bb6843",
+    "semantic_hash": ""
+  },
+  "src/components/event/eventText.ts": {
+    "mtime": 1797174324.8523798,
+    "seen": 1797174799.5537124,
+    "ast_hash": "78764950870f407cf4c03f686ee0f291",
+    "semantic_hash": ""
+  },
+  "src/lib/event-booking.ts": {
+    "mtime": 1797172571.9618268,
+    "seen": 1797172902.5584717,
+    "ast_hash": "2640d1c5426d78ac2bc27fdb3f78098c",
+    "semantic_hash": ""
+  },
+  "supabase/migrations/2026-12-13_prenotazioni-evento.sql": {
+    "mtime": 1797172623.7461667,
+    "seen": 1797172902.5584717,
+    "ast_hash": "072b4538e4c1940d4877d73b30792c3d",
     "semantic_hash": ""
   }
 }
