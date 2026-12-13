@@ -2,8 +2,9 @@ import { agoLabel, dayServices, dayStatusLine, defaultService } from "@/lib/boar
 import { guestHistory, isActive, pastVisits } from "@/lib/customers";
 import { repo } from "@/lib/data";
 import { addDays, isValidDate, romeNow } from "@/lib/time";
+import { onlyEventsAt } from "@/lib/event-booking";
 import { isWhatsappAuto, whatsappByBooking } from "@/lib/whatsapp";
-import { BookingsBoard, type DayChip, type Row } from "@/components/admin/BookingsBoard";
+import { BookingsBoard, type DayChip, type MenuOnlyBooking, type Row } from "@/components/admin/BookingsBoard";
 
 export const metadata = { title: "Prenotazioni" };
 
@@ -43,6 +44,14 @@ export default async function BookingsPage({ searchParams }: PageProps<"/gestore
   }));
   const services = dayServices(settings, date, ofDay);
 
+  // normal bookings (no event) that fall in the service of an "only event" evening, from today on: handled by hand
+  const menuOnly: MenuOnlyBooking[] = all
+    .filter((b) => b.date >= today && isActive(b) && !b.event_id)
+    .flatMap((b) => {
+      const ev = onlyEventsAt(settings.events, b.date, b.time)[0];
+      return ev ? [{ id: b.id, date: b.date, time: b.time, people: b.people, name: b.name, status: b.status, event: ev.title || "Evento" }] : [];
+    });
+
   return (
     <BookingsBoard
       key={date}
@@ -55,6 +64,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/gestore
       initialService={defaultService(services, ofDay, date, now)}
       statusLine={dayStatusLine(settings, date, now)}
       waAuto={isWhatsappAuto(settings)}
+      menuOnly={menuOnly}
     />
   );
 }

@@ -2,8 +2,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { getPublicContent } from "@/lib/data";
 import { SITE_URL, telHref } from "@/lib/site";
-import { hoursSummary } from "@/lib/time";
+import { hoursSummary, romeNow } from "@/lib/time";
 import type { Settings } from "@/lib/types";
+import { EventHero } from "@/components/event/EventHero";
 import { Hero } from "@/components/home/Hero";
 import { Percorso, type Course } from "@/components/home/Percorso";
 import { IconArrow, IconPhone, IconPin, IconPlus } from "@/components/Icons";
@@ -52,11 +53,17 @@ function splitQuote(q: string) {
 export default async function HomePage() {
   const { settings: s } = await getPublicContent();
   const [quoteA, quoteB] = splitQuote(s.about);
+  // events not over yet, with a poster: the browser keeps the ones live today (the page is cached)
+  const today = romeNow().date;
+  const events = s.events.filter((e) => e.enabled && e.image_url !== "" && e.to >= today);
 
   return (
     <>
       <JsonLd s={s} />
       <Hero tagline={s.tagline} bookingEnabled={s.booking.enabled} rating={s.rating} />
+
+      {/* special evenings: right under the cover photo, nothing at all when none is on today */}
+      {events.length > 0 && <EventHero events={events} bookingEnabled={s.booking.enabled} />}
 
       {/* ---------------- IL MITO ---------------- */}
       <section className="bg-ink px-6 py-20 md:px-10 md:py-36">

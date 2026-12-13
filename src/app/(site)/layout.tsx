@@ -1,4 +1,5 @@
 import { getPublicContent } from "@/lib/data";
+import { romeNow } from "@/lib/time";
 import { MotionProvider } from "@/components/motion/Reveal";
 import { EventPopup } from "@/components/event/EventPopup";
 import { CookieConsent } from "@/components/site/CookieConsent";
@@ -9,7 +10,9 @@ import { SiteHeader } from "@/components/site/SiteHeader";
 export default async function SiteLayout({ children }: LayoutProps<"/">) {
   const { settings } = await getPublicContent();
   const booking = settings.booking.enabled;
-  const event = settings.event.enabled && settings.event.image_url ? settings.event : null;
+  // events that can still be on (not over, with a poster): the browser keeps the ones live today, in Rome time
+  const today = romeNow().date;
+  const events = settings.events.filter((e) => e.enabled && e.image_url !== "" && e.to >= today);
 
   return (
     <MotionProvider>
@@ -18,12 +21,12 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
       <SiteHeader
         bookingEnabled={booking}
         announcement={settings.announcement.enabled ? settings.announcement.text : ""}
-        event={event?.bar ? event : null}
+        events={events.filter((e) => e.bar)}
         phone={settings.phone}
         address={`${settings.address}, ${settings.city}`}
       />
       <main>{children}</main>
-      {event && <EventPopup event={event} bookingEnabled={booking} />}
+      {events.some((e) => e.popup) && <EventPopup events={events.filter((e) => e.popup)} bookingEnabled={booking} />}
       <Footer settings={settings} />
       <MobileBar phone={settings.phone} bookingEnabled={booking} />
     </MotionProvider>

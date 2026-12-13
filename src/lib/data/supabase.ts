@@ -1,10 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { phoneKey } from "../customers";
+import { withEvents } from "../event";
 import { seedSettings } from "../seed";
 import type { BirthdayContact, Booking, Category, Dish, ErrorLog, PushDevice, Settings, WhatsappMessage } from "../types";
 import { createAdminClient } from "../supabase/admin";
-import { SlotFullError, type Repo } from "./repo";
+import { OnlyEventError, SlotFullError, type Repo } from "./repo";
 
 const BUCKET = "media";
 
@@ -35,7 +36,7 @@ export function supabaseRepo(): Repo {
       const res = await db.from("settings").select("data").eq("id", 1).maybeSingle();
       if (res.error) throw new Error(res.error.message);
       const s = (res.data?.data ?? {}) as Partial<Settings>;
-      return { ...seedSettings, ...s, booking: { ...seedSettings.booking, ...s.booking }, birthday: { ...seedSettings.birthday, ...s.birthday }, event: { ...seedSettings.event, ...s.event } };
+      return withEvents({ ...seedSettings, ...s, events: s.events, booking: { ...seedSettings.booking, ...s.booking }, birthday: { ...seedSettings.birthday, ...s.birthday } }, seedSettings.events);
     },
     async saveSettings(s) {
       check(await db.from("settings").upsert({ id: 1, data: s, updated_at: new Date().toISOString() }));
@@ -117,11 +118,13 @@ export function supabaseRepo(): Repo {
       for (const r of rows as { time: string; people: number }[]) out[r.time] = (out[r.time] ?? 0) + r.people;
       return out;
     },
-    async createBooking(b, maxCovers) {
-      // The SQL function locks the service (date + lunch/dinner) so two guests
-      // can't grab the last seats at the same moment.
-      const res = await db.rpc("create_booking", { p: b, max_covers: maxCovers });
+    async createBooking(b, maxCovers, eventMax) {
+      // The SQL function locks the service (date + lunch/dinner) so two guests can't grab the last seats
+      // at the same moment; it also checks the event's seats and the "only event" evenings.
+      const res = await db.rpc("create_booking", { p: { ...b, event_max: b.event_id ? (eventMax ?? null) : null }, max_covers: maxCovers });
       if (res.error) {
+        if (res.error.message.includes("EVENT_FULL")) throw new SlotFullError(true);
+        if (res.error.message.includes("ONLY_EVENT")) throw new OnlyEventError();
         if (res.error.message.includes("SLOT_FULL")) throw new SlotFullError();
         throw new Error(res.error.message);
       }

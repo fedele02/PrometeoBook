@@ -86,15 +86,15 @@ export function SettingsForm({ initial, whatsapp }: { initial: Settings; whatsap
 
         {/* the poster of an event has its own page too */}
         <Link
-          href={`${ADMIN_PATH}/locale/evento`}
+          href={`${ADMIN_PATH}/locale/eventi`}
           className="flex items-center gap-4 rounded-lg border border-white/[0.07] bg-ink-2 p-5 transition-colors hover:border-gold/40 md:p-6"
         >
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-gold/15 text-gold-light">
             <IconImage className="h-6 w-6" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block font-display text-lg tracking-[0.06em]">Evento in evidenza</span>
-            <span className="block text-sm text-cream/55">Locandina in popup e sopra il menu, solo nei giorni che scegli</span>
+            <span className="block font-display text-lg tracking-[0.06em]">Eventi</span>
+            <span className="block text-sm text-cream/55">Locandine, serate, menù e servizio di ogni evento</span>
           </span>
           <IconChevron className="h-5 w-5 shrink-0 text-cream/40" />
         </Link>

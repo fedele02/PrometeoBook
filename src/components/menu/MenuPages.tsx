@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getPublicContent } from "@/lib/data";
+import { romeNow } from "@/lib/time";
 import { localizeMenu, MENU_PATH, MENU_TEXT, type Lang } from "@/lib/i18n";
-import { EventBanner } from "@/components/event/EventBanner";
+import { EventsAboveMenu } from "@/components/event/EventList";
 import { MotionProvider } from "@/components/motion/Reveal";
 import { Emblem, Ornament, Wordmark } from "@/components/Logo";
 import { LangSwitch } from "./LangSwitch";
@@ -15,6 +16,9 @@ export async function SiteMenu({ lang }: { lang: Lang }) {
   const { settings, menu: all } = await getPublicContent();
   const menu = localizeMenu(all, lang);
   const t = MENU_TEXT[lang];
+  // events not over yet, with a poster: the browser keeps the ones live today (pages are cached)
+  const today = romeNow().date;
+  const events = settings.events.filter((e) => e.enabled && e.image_url !== "" && e.to >= today);
 
   return (
     <div lang={lang}>
@@ -26,7 +30,7 @@ export async function SiteMenu({ lang }: { lang: Lang }) {
         <LangSwitch lang={lang} hrefs={siteLinks} className="mt-5" />
       </section>
 
-      {settings.event.enabled && settings.event.image_url && <EventBanner event={settings.event} lang={lang} bookingEnabled={settings.booking.enabled} />}
+      {events.length > 0 && <EventsAboveMenu events={events} lang={lang} bookingEnabled={settings.booking.enabled} />}
 
       {menu.categories.length ? (
         <MenuView categories={menu.categories} dishes={menu.dishes} lang={lang} />

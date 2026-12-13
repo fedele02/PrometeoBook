@@ -49,23 +49,47 @@ export const settingsSchema = z.object({
   announcement: z.object({ enabled: z.boolean(), text: text(200) }),
   promotions: z.array(z.lazy(() => promotionSchema)).max(50),
   birthday: z.lazy(() => birthdaySchema),
-  event: z.lazy(() => eventSchema),
+  events: z.lazy(() => eventsSchema),
 });
 
 export const eventSchema = z
   .object({
+    id: z.string().min(1).max(64),
+    slug: z
+      .string()
+      .trim()
+      .min(1, "Scrivi l'indirizzo della pagina")
+      .max(60)
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Solo lettere minuscole, numeri e trattini"),
     enabled: z.boolean(),
     title: text(80),
     details: text(120),
     image_url: z.string().max(500),
+    menu_it: z.string().trim().max(3000),
+    menu_en: z.string().trim().max(3000),
     from: z.union([z.literal(""), ymd]),
     to: z.union([z.literal(""), ymd]),
+    dates: z.array(ymd).max(60),
+    service: z.enum(["lunch", "dinner", "both"]),
+    price: z.number().min(0, "Il prezzo non può essere negativo").max(5000),
+    max_covers_lunch: z.number().int().min(0).max(1000),
+    max_covers_dinner: z.number().int().min(0).max(1000),
+    only_event: z.boolean(),
     popup: z.boolean(),
     bar: z.boolean(),
   })
   .refine((e) => !e.enabled || e.image_url !== "", { message: "Carica la locandina prima di pubblicare", path: ["image_url"] })
   .refine((e) => !e.enabled || (e.from !== "" && e.to !== ""), { message: "Scegli il primo e l'ultimo giorno", path: ["from"] })
-  .refine((e) => e.from === "" || e.to === "" || e.from <= e.to, { message: "Il primo giorno viene dopo l'ultimo", path: ["from"] });
+  .refine((e) => e.from === "" || e.to === "" || e.from <= e.to, { message: "Il primo giorno viene dopo l'ultimo", path: ["from"] })
+  .refine((e) => !e.enabled || e.dates.length > 0, { message: "Aggiungi almeno una serata dell'evento prima di pubblicare", path: ["dates"] })
+  // a evening can fall after the last day of publication (the poster goes off that day), never before the first
+  .refine((e) => e.from === "" || e.dates.every((d) => d >= e.from), { message: "Le serate non possono cadere prima del primo giorno in cui l'evento si vede", path: ["dates"] });
+
+export const eventsSchema = z
+  .array(eventSchema)
+  .max(20, "Gli eventi sono al massimo 20")
+  .refine((l) => new Set(l.map((e) => e.slug)).size === l.length, { message: "Due eventi hanno lo stesso indirizzo di pagina: cambia uno dei due" })
+  .refine((l) => new Set(l.map((e) => e.id)).size === l.length, { message: "Evento duplicato" });
 
 export const promotionSchema = z
   .object({
@@ -157,7 +181,14 @@ const FIELD_NAMES: Record<string, string> = {
   announcement: "Avviso",
   promotions: "Promozioni",
   birthday: "Compleanni",
-  event: "Evento",
+  events: "Eventi",
+  slug: "Indirizzo della pagina",
+  menu_it: "Menù (italiano)",
+  menu_en: "Menù (inglese)",
+  dates: "Serate",
+  service: "Servizio",
+  max_covers_lunch: "Posti a pranzo",
+  max_covers_dinner: "Posti a cena",
   image_url: "Locandina",
   title: "Titolo",
   details: "Dettagli",

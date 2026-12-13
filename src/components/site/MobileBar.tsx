@@ -22,8 +22,8 @@ export function MobileBar({ phone, bookingEnabled }: { phone: string; bookingEna
   }, []);
 
   // not on the booking pages (the birthday link too: "Prenota" there would lose the offer),
-  // nor on the menu (people may be reading it at the table)
-  if (pathname.startsWith("/prenota") || pathname.startsWith("/auguri") || pathname.startsWith("/menu") || (!bookingEnabled && !phone)) return null;
+  // nor on the menu (people may be reading it at the table), nor on the event pages (they have their own bar)
+  if (pathname.startsWith("/prenota") || pathname.startsWith("/auguri") || pathname.startsWith("/menu") || /^(\/en)?\/eventi(\/|$)/.test(pathname) || (!bookingEnabled && !phone)) return null;
 
   return (
     <div

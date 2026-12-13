@@ -78,15 +78,21 @@ export type Settings = {
   promotions: Promotion[];
   /** WhatsApp birthday wishes with an offer, to guests who agreed (Gestione → Promozioni) */
   birthday: BirthdaySettings;
-  /** a special evening or weekly offer shown as a poster: popup on the home page and above the /menu (Gestione → Evento) */
-  event: EventSettings;
+  /** special evenings or offers (menu, poster, dates, service), up to 20 (Gestione → Eventi); the old single `event` is read as the first one */
+  events: EventSettings[];
 };
 
+/** Which service an event covers; the service of a time follows `serviceLabel` (lunch before 17:00). */
+export type EventService = "lunch" | "dinner" | "both";
+
 /**
- * The poster of an event, shown only from `from` to `to` (dates included, Rome time).
- * Text is optional: the poster itself says everything, the guest can zoom it to read.
+ * An event: a poster shown from `from` to `to` (dates included, Rome time) and the evenings
+ * (`dates`) on which it really takes place. Text is optional: the poster itself says everything.
  */
 export type EventSettings = {
+  id: string;
+  /** page address `/eventi/<slug>`: unique, only a-z, 0-9 and "-" */
+  slug: string;
   enabled: boolean;
   /** e.g. "Menù Degustazione" */
   title: string;
@@ -94,9 +100,22 @@ export type EventSettings = {
   details: string;
   /** the poster */
   image_url: string;
-  /** "YYYY-MM-DD": first and last day the poster is visible, both included */
+  /** the written menu, free multiline text (optional) */
+  menu_it: string;
+  menu_en: string;
+  /** "YYYY-MM-DD": first and last day the event is visible on the site, both included */
   from: string;
   to: string;
+  /** "YYYY-MM-DD", sorted: the evenings on which the event takes place (at least one to publish, none before `from`) */
+  dates: string[];
+  service: EventService;
+  /** euro per person, with cents allowed; 0 = not shown */
+  price: number;
+  /** seats for the event per service, 0 = no limit */
+  max_covers_lunch: number;
+  max_covers_dinner: number;
+  /** "Solo menu evento": on `dates`, in the services of the event, normal bookings are not accepted */
+  only_event: boolean;
   /** also open it as a popup when someone enters the site (closable, once per visit) */
   popup: boolean;
   /** also in the gold bar at the top of the site, which opens the poster again (the announcement wins if it is on) */
@@ -266,6 +285,12 @@ export type Booking = {
    * given after checking an ID; promotions don't apply. Null for other bookings.
    */
   birthday_offer?: string | null;
+  /**
+   * booked for an event (`EventSettings.id`): the booking counts toward the event's seats and is
+   * the only kind accepted on "only event" evenings. Null for normal tables (missing until the
+   * 2026-12-13 migration has run).
+   */
+  event_id?: string | null;
 };
 
 export type NewBooking = Omit<Booking, "id" | "created_at" | "manage_token" | "short_code" | "guest_change">;

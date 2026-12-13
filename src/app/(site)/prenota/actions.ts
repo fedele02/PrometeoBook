@@ -5,22 +5,38 @@ import { z } from "zod";
 import { BIRTHDAY_CONSENT, isBirthdayKey } from "@/lib/birthday";
 import { birthdayDatesFor, findInvite } from "@/lib/birthday-booking";
 import { blocked, clientIp, miss } from "@/lib/guess-guard";
-import { birthdayStatus, coversByService, guestCanManage, onlineStatus, phoneKey, sameServiceBooking } from "@/lib/customers";
+import { birthdayStatus, coversByService, guestCanManage, isActive, onlineStatus, phoneKey, sameServiceBooking } from "@/lib/customers";
 import { repo } from "@/lib/data";
-import { SlotFullError } from "@/lib/data/repo";
+import { OnlyEventError, SlotFullError } from "@/lib/data/repo";
+import { eventServices, eventsOnDate, slotOf, type EventSlot } from "@/lib/event";
+import { checkEventBooking, eventById, eventMaxCovers, onlyEventMessage, onlyEventsAt } from "@/lib/event-booking";
 import { announce } from "@/lib/events";
 import { isWhatsappAuto, sendWhatsappOrAlert, verifyGuestPhone } from "@/lib/whatsapp";
 import { promotionFor } from "@/lib/promotions";
 import { dayState, formatDateLong, isBookableDate, isValidDate, serviceLabel, slotsForDate } from "@/lib/time";
-import type { AppliedPromotion, OnlineStatus, Settings } from "@/lib/types";
+import type { AppliedPromotion, EventService, EventSettings, OnlineStatus, Settings } from "@/lib/types";
 import { logError } from "@/lib/errors";
 
 /** `promo`: discount of that time in percent (0 = none) */
 export type Slot = { time: string; free: boolean; promo: number };
-export type Availability =
-  | { closed: true; reason: string }
-  /** `full`: the service (lunch or dinner) has no room left for this many guests */
-  | { closed: false; services: { label: string; full: boolean; slots: Slot[] }[] };
+
+/** What the guest needs to know about an event: shown on cards, invitations and the booking page. */
+export type EventNote = { id: string; slug: string; title: string; price: number; service: EventService; dates: string[]; only: boolean };
+
+export type AvailService = {
+  label: string;
+  /** the service (lunch or dinner) has no room left for this many guests */
+  full: boolean;
+  /** the seats of the event in this service are gone (event bookings only) */
+  eventFull?: boolean;
+  slots: Slot[];
+  /** events of the day in this service; with `only` set, normal tables are not accepted and `slots` is empty */
+  events?: EventNote[];
+};
+export type Availability = { closed: true; reason: string } | { closed: false; services: AvailService[] };
+
+const noteOf = (e: EventSettings): EventNote => ({ id: e.id, slug: e.slug, title: e.title, price: e.price, service: e.service, dates: e.dates, only: e.only_event });
+const slotName = (label: string): EventSlot => (label === "Pranzo" ? "lunch" : "dinner");
 
 /**
  * Free times for a date. When a guest is changing their booking, pass its token:
@@ -46,7 +62,46 @@ export async function getAvailability(date: string, people: number, token?: stri
     closed: false,
     services: services.map((svc) => {
       const full = (taken[svc.label] ?? 0) + people > max;
-      return { label: svc.label, full, slots: svc.times.map((time) => ({ time, free: !full, promo: promotionFor(s, date, time)?.percent ?? 0 })) };
+      const events = eventsOnDate(s.events, date).filter((e) => eventServices(e).includes(slotName(svc.label)));
+      // "only event" service: no normal times, the guest is sent to the event
+      if (events.some((e) => e.only_event)) return { label: svc.label, full: false, slots: [], events: events.map(noteOf) };
+      return {
+        label: svc.label,
+        full,
+        slots: svc.times.map((time) => ({ time, free: !full, promo: promotionFor(s, date, time)?.percent ?? 0 })),
+        ...(events.length ? { events: events.map(noteOf) } : {}),
+      };
+    }),
+  };
+}
+
+/**
+ * Free times of an event evening: only the services of the event, with the seats of the service and
+ * of the event itself (`eventFull`). No promotions: the event has its own menu and price.
+ */
+export async function getEventAvailability(eventId: string, date: string, people: number): Promise<Availability> {
+  if (!isValidDate(date)) return { closed: true, reason: "Data non valida" };
+  const r = repo();
+  const s = await r.getSettings();
+  if (!s.booking.enabled) return { closed: true, reason: "Le prenotazioni online sono sospese" };
+  const e = eventById(s.events, eventId);
+  if (!e || !e.enabled || !e.dates.includes(date)) return { closed: true, reason: "Questo evento non è disponibile in questa data" };
+  if (!isBookableDate(s, date)) return { closed: true, reason: "Data non prenotabile" };
+
+  const services = slotsForDate(s, date).filter((svc) => eventServices(e).includes(slotName(svc.label)));
+  if (!services.length) return { closed: true, reason: "Per questa serata non ci sono più orari disponibili" };
+
+  const day = await r.listBookings(date, date);
+  const taken = coversByService(await r.coversByTime(date));
+  const max = s.booking.maxCoversPerService;
+  return {
+    closed: false,
+    services: services.map((svc) => {
+      const cap = eventMaxCovers(e, slotName(svc.label));
+      const held = day.filter((b) => b.event_id === e.id && isActive(b) && serviceLabel(b.time) === svc.label).reduce((n, b) => n + b.people, 0);
+      const eventFull = cap > 0 && held + people > cap;
+      const full = eventFull || (taken[svc.label] ?? 0) + people > max;
+      return { label: svc.label, full, eventFull, slots: svc.times.map((time) => ({ time, free: !full, promo: 0 })) };
     }),
   };
 }
@@ -61,6 +116,8 @@ const bookingSchema = z.object({
   time: z.string().regex(/^\d{2}:\d{2}$/),
   // up to a whole service: the service limit is checked when saving
   people: z.number().int().min(1).max(1000),
+  /** booking for an event: its id (`EventSettings.id`); empty = a normal table */
+  event: z.string().max(80).optional(),
   name: z.string().trim().min(2, "Scrivi il tuo nome").max(80),
   phone,
   notes: z.string().trim().max(500).default(""),
@@ -77,16 +134,28 @@ export type BookingResult =
   /** status: confirmed at once (small party) or a request for the staff; promotion: the discount saved on it */
   | { ok: true; token: string; status: OnlineStatus; promotion: AppliedPromotion | null }
   /** notOnWhatsapp: the number is not on WhatsApp, nothing was booked (the guest corrects it or calls) */
-  | { ok: false; error: string; field?: string; slotFull?: boolean; notOnWhatsapp?: true };
+  | { ok: false; error: string; field?: string; slotFull?: boolean; notOnWhatsapp?: true; onlyEvent?: true };
 
 /** Rules shared by a new booking and a guest's change. Returns an error or null. */
 async function checkSlot(
   s: Settings,
   b: { date: string; time: string; people: number; phone: string },
   ignoreId?: string,
-): Promise<{ error: string; field?: string; slotFull?: boolean } | null> {
+  /** booking for this event; null/undefined = a normal table, refused on "only event" evenings */
+  eventId?: string | null,
+  /** a guest's change that keeps date and time (e.g. only the guests): a table already there is not touched */
+  sameSlot?: boolean,
+): Promise<{ error: string; field?: string; slotFull?: boolean; onlyEvent?: true } | null> {
   if (!s.booking.enabled) return { error: "Le prenotazioni online sono momentaneamente sospese." };
   if (!isBookableDate(s, b.date)) return { error: "Questa data non è prenotabile.", field: "date" };
+  if (eventId) {
+    const bad = checkEventBooking(s, eventById(s.events, eventId), b.date, b.time);
+    if (bad) return { error: bad, field: "date" };
+  } else if (!sameSlot) {
+    // a normal table in the service of an "only event" evening: sent to the event, not to a generic error
+    const only = onlyEventsAt(s.events, b.date, b.time);
+    if (only.length) return { error: onlyEventMessage(only[0]), field: "date", onlyEvent: true };
+  }
   if (!slotsForDate(s, b.date).some((svc) => svc.times.includes(b.time)))
     return { error: "Questo orario non è più disponibile.", field: "time", slotFull: true };
 
@@ -101,6 +170,7 @@ async function checkSlot(
 
 const fullMessage = (time: string) =>
   `Siamo spiacenti, siamo al completo per ${serviceLabel(time) === "Pranzo" ? "il pranzo" : "la cena"} di quel giorno. Prova un altro giorno o chiamaci.`;
+const eventFullMessage = "Evento al completo: i posti per questo servizio sono finiti. Chiamaci per sapere se si libera qualcosa.";
 
 export async function submitBooking(input: BookingInput): Promise<BookingResult> {
   const parsed = bookingSchema.safeParse(input);
@@ -117,7 +187,8 @@ export async function submitBooking(input: BookingInput): Promise<BookingResult>
   const r = repo();
   const s = await r.getSettings();
 
-  const invalid = await checkSlot(s, b);
+  const event = b.event ? eventById(s.events, b.event) : null;
+  const invalid = await checkSlot(s, b, undefined, b.event ? b.event : null);
   if (invalid) return { ok: false, ...invalid };
 
   // simple abuse guard: max 4 online bookings per phone number per day
@@ -129,15 +200,17 @@ export async function submitBooking(input: BookingInput): Promise<BookingResult>
   // a service with no room left refuses the booking ("siamo al completo")
   const status = onlineStatus(s, b.people);
   // the discount of that date and time, saved on the booking as it is now
-  const promotion = promotionFor(s, b.date, b.time);
+  // (an event has its own fixed menu: no promotion)
+  const promotion = event ? null : promotionFor(s, b.date, b.time);
   // new numbers are checked on WhatsApp before the booking stands; known ones go straight through
   const ip = await clientIp();
   const verify = isWhatsappAuto(s) && !(await r.isKnownPhone(b.phone).catch(() => false));
   if (verify && blocked(ip)) return { ok: false, error: "Troppi tentativi con numeri non validi. Riprova più tardi o chiamaci." };
   try {
     const booking = await r.createBooking(
-      { date: b.date, time: b.time, people: b.people, name: b.name, phone: b.phone, email: "", notes: b.notes, status, source: "web", promotion },
+      { date: b.date, time: b.time, people: b.people, name: b.name, phone: b.phone, email: "", notes: b.notes, status, source: "web", promotion, ...(event ? { event_id: event.id } : {}) },
       s.booking.maxCoversPerService,
+      event ? eventMaxCovers(event, slotOf(b.time)) : null,
     );
     const kind = status === "confirmed" ? "confirmed" : "requested";
     // the seats are held while WhatsApp answers; the staff hear of the booking only once it stands
@@ -161,7 +234,8 @@ export async function submitBooking(input: BookingInput): Promise<BookingResult>
     );
     return { ok: true, token: booking.manage_token, status, promotion: booking.promotion ?? promotion };
   } catch (e) {
-    if (e instanceof SlotFullError) return { ok: false, error: fullMessage(b.time), field: "time", slotFull: true };
+    if (e instanceof SlotFullError) return { ok: false, error: e.event ? eventFullMessage : fullMessage(b.time), field: "time", slotFull: true };
+    if (e instanceof OnlyEventError) return { ok: false, error: "Per questa sera è disponibile solo il menù dell'evento. Scegli il menù per prenotare.", field: "date", onlyEvent: true };
     await logError("Prenotazione dal sito non salvata", e, { date: b.date, time: b.time, people: b.people });
     return { ok: false, error: "Si è verificato un problema. Riprova o chiamaci." };
   }
@@ -229,6 +303,7 @@ export async function submitBirthdayBooking(code: string, input: z.input<typeof 
     return { ok: true, token: booking.manage_token, status, promotion: null };
   } catch (e) {
     if (e instanceof SlotFullError) return { ok: false, error: fullMessage(b.time), field: "time", slotFull: true };
+    if (e instanceof OnlyEventError) return { ok: false, error: "Per questa sera è disponibile solo il menù dell'evento: chiamaci per festeggiare con noi.", field: "date" };
     await logError("Prenotazione di compleanno non salvata", e, { date: b.date, time: b.time, people: b.people });
     return { ok: false, error: "Si è verificato un problema. Riprova o chiamaci." };
   }
@@ -282,6 +357,8 @@ export async function changeMyBooking(token: string, input: z.input<typeof chang
   const [s, b] = await Promise.all([r.getSettings(), r.getBookingByToken(token)]);
   if (!b) return { ok: false, error: "Prenotazione non trovata." };
   if (!guestCanManage(b, s)) return { ok: false, error: TOO_LATE };
+  // an event booking is not moved online: its date, service and seats belong to the event
+  if (b.event_id) return { ok: false, error: "Per modificare la prenotazione di un evento chiamaci." };
 
   const before = { date: b.date, time: b.time, people: b.people, notes: b.notes };
   const sameSlot = before.date === change.date && before.time === change.time;
@@ -292,7 +369,7 @@ export async function changeMyBooking(token: string, input: z.input<typeof chang
   if (birthdayDays && !birthdayDays.includes(change.date))
     return { ok: false, error: "La prenotazione del compleanno si può spostare solo nei giorni del tuo link.", field: "date" };
 
-  const invalid = await checkSlot(s, { ...change, phone: b.phone }, b.id);
+  const invalid = await checkSlot(s, { ...change, phone: b.phone }, b.id, null, sameSlot);
   if (invalid) return { ok: false, ...invalid };
 
   // same rule as a new booking: a small party stays confirmed, otherwise the staff confirms again;

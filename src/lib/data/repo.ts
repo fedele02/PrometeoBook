@@ -1,8 +1,16 @@
 import type { BirthdayContact, Booking, BookingChange, BookingStatus, Category, Dish, ErrorLog, MenuData, NewBooking, OnlineStatus, PushDevice, Settings, WhatsappMessage, WhatsappStatus } from "../types";
 
 export class SlotFullError extends Error {
+  /** true when the seats of an event (not of the whole service) are gone */
+  constructor(readonly event = false) {
+    super(event ? "EVENT_FULL" : "SLOT_FULL");
+  }
+}
+
+/** A normal table was asked for on an evening and service reserved to an "only event" menu. */
+export class OnlyEventError extends Error {
   constructor() {
-    super("SLOT_FULL");
+    super("ONLY_EVENT");
   }
 }
 
@@ -35,8 +43,10 @@ export interface Repo {
   /**
    * Atomically checks that the booking fits in its service (lunch or dinner of
    * that day: max guests per service, null = no limit) and inserts; throws SlotFullError.
+   * An event booking (b.event_id) also checks the seats of the event in that service (eventMax, 0 or
+   * null = no limit); a normal web booking on an "only event" evening and service throws OnlyEventError.
    */
-  createBooking(b: NewBooking, maxCovers: number | null): Promise<Booking>;
+  createBooking(b: NewBooking, maxCovers: number | null, eventMax?: number | null): Promise<Booking>;
   /**
    * A guest changes their booking: atomically checks the new service (ignoring the
    * booking's own seats), saves it with the given status. Throws SlotFullError.

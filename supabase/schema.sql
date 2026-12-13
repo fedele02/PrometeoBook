@@ -81,10 +81,13 @@ create table if not exists public.bookings (
   -- discount of the promotion valid when booked: {"id","name","percent","conditions"}
   promotion   jsonb,
   -- booked with the birthday link: the offer promised in the wishes (promotions don't apply)
-  birthday_offer text check (char_length(birthday_offer) <= 300)
+  birthday_offer text check (char_length(birthday_offer) <= 300),
+  -- booked for an event (settings.data->'events'[].id); null = normal table
+  event_id    text
 );
 create index if not exists bookings_date_idx on public.bookings (date, time);
 create index if not exists bookings_phone_idx on public.bookings (phone, created_at);
+create index if not exists bookings_event_idx on public.bookings (event_id, date);
 
 -- Phones and computers subscribed to the staff app's push notifications.
 create table if not exists public.push_devices (
@@ -189,11 +192,27 @@ declare
   v_time   text := p->>'time';
   v_people int  := (p->>'people')::int;
   v_lunch  boolean := (p->>'time') < '17:00';
+  v_event  text := nullif(p->>'event_id', '');
+  v_event_max int := nullif(p->>'event_max', '')::int;
   v_taken  int;
   v_row    public.bookings;
 begin
   -- serialize bookings for the same service of the same day
   perform pg_advisory_xact_lock(hashtext(v_date::text || case when v_lunch then ' lunch' else ' dinner' end));
+
+  -- "only event" evenings: a normal booking from the website is refused in the service
+  -- of the event (events live in settings.data->'events'; staff phone bookings are not checked)
+  if v_event is null and coalesce(p->>'source', 'web') = 'web' and exists (
+    select 1
+      from public.settings s, jsonb_array_elements(coalesce(s.data->'events', '[]'::jsonb)) e
+     where s.id = 1
+       and coalesce((e->>'enabled')::boolean, false)
+       and coalesce((e->>'only_event')::boolean, false)
+       and coalesce(e->'dates', '[]'::jsonb) @> to_jsonb(v_date::text)
+       and (e->>'service' = 'both' or (e->>'service' = 'lunch') = v_lunch)
+  ) then
+    raise exception 'ONLY_EVENT';
+  end if;
 
   if max_covers is not null then
     select coalesce(sum(people), 0) into v_taken
@@ -204,11 +223,22 @@ begin
     end if;
   end if;
 
-  insert into public.bookings (date, time, people, name, phone, email, notes, status, source, promotion, birthday_offer)
+  -- seats of the event in this service (0 or null = no limit)
+  if v_event is not null and coalesce(v_event_max, 0) > 0 then
+    select coalesce(sum(people), 0) into v_taken
+      from public.bookings
+     where event_id = v_event and date = v_date and (time < '17:00') = v_lunch and status in ('pending','confirmed');
+    if v_taken + v_people > v_event_max then
+      raise exception 'EVENT_FULL';
+    end if;
+  end if;
+
+  insert into public.bookings (date, time, people, name, phone, email, notes, status, source, promotion, birthday_offer, event_id)
   values (v_date, v_time, v_people, p->>'name', p->>'phone', coalesce(p->>'email',''),
           coalesce(p->>'notes',''), coalesce(p->>'status','pending'), coalesce(p->>'source','web'),
           case when jsonb_typeof(p->'promotion') = 'object' then p->'promotion' end,
-          nullif(p->>'birthday_offer', ''))
+          nullif(p->>'birthday_offer', ''),
+          v_event)
   returning * into v_row;
 
   return v_row;

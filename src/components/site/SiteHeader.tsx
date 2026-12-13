@@ -5,10 +5,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { telHref } from "@/lib/site";
 import type { EventSettings } from "@/lib/types";
-import { EVENT_TEXT, openEventPoster, useEventLive } from "../event/EventPoster";
+import { eventHref } from "../event/eventText";
+import { EVENT_TEXT, useLiveEvents } from "../event/EventPoster";
 import { Emblem, Wordmark } from "../Logo";
 
-const NO_EVENT: EventSettings = { enabled: false, title: "", details: "", image_url: "", from: "", to: "", popup: false, bar: false };
+/** Milliseconds each event stays in the bar before the next one. */
+const BAR_TURN = 5000;
 
 const LINKS = [
   { href: "/", label: "Home" },
@@ -20,25 +22,35 @@ const LINKS = [
 export function SiteHeader({
   bookingEnabled,
   announcement,
-  event,
+  events,
   phone,
   address,
 }: {
   bookingEnabled: boolean;
   announcement: string;
-  /** the event poster, when it is set to show in the bar: only on its days, and never over the announcement */
-  event: EventSettings | null;
+  /** the events set to show in the bar: each only on its days, never over the announcement; they take turns */
+  events: EventSettings[];
   phone: string;
   address: string;
 }) {
   const pathname = usePathname();
-  const eventLive = useEventLive(event ?? NO_EVENT);
-  const eventBar = !announcement && event !== null && eventLive;
+  const liveBar = useLiveEvents(events);
+  const [turn, setTurn] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const event = liveBar.length ? liveBar[turn % liveBar.length] : null;
+  const eventBar = !announcement && event !== null;
   const hasBar = announcement !== "" || eventBar;
   const lang = pathname === "/en" || pathname.startsWith("/en/") ? "en" : "it";
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
+
+  // events take turns in the bar; no rotation while hovered or focused, nor with reduced motion
+  useEffect(() => {
+    if (liveBar.length < 2 || paused || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = setInterval(() => setTurn((n) => n + 1), BAR_TURN);
+    return () => clearInterval(id);
+  }, [liveBar.length, paused]);
 
   // publish the real header height (it grows with the announcement) for sticky bars
   useEffect(() => {
@@ -76,18 +88,21 @@ export function SiteHeader({
         </p>
       )}
       {eventBar && event && (
-        <button
-          type="button"
-          onClick={() => {
-            setOpen(false);
-            openEventPoster();
-          }}
-          className="relative z-10 block w-full cursor-pointer bg-gold px-4 py-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] text-center text-sm font-semibold text-ink transition-colors hover:bg-gold-light"
+        <Link
+          href={eventHref(event.slug, lang)}
+          onClick={() => setOpen(false)}
+          onMouseEnter={() => setPaused(true)}
+          onMouseLeave={() => setPaused(false)}
+          onFocus={() => setPaused(true)}
+          onBlur={() => setPaused(false)}
+          className="relative z-10 flex min-h-11 w-full items-center justify-center bg-gold px-4 py-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] text-center text-sm font-semibold text-ink transition-colors hover:bg-gold-light"
         >
-          {event.title || EVENT_TEXT[lang].label}
-          {event.details && <span className="font-normal"> · {event.details}</span>}
-          <span className="whitespace-nowrap"> — <span className="underline underline-offset-4">{EVENT_TEXT[lang].seePoster}</span></span>
-        </button>
+          <span>
+            {event.title || EVENT_TEXT[lang].label}
+            {event.details && <span className="font-normal"> · {event.details}</span>}
+            <span className="whitespace-nowrap"> — <span className="underline underline-offset-4">{EVENT_TEXT[lang].seeEvent}</span></span>
+          </span>
+        </Link>
       )}
       <div
         className={`relative z-10 transition-colors duration-500 ${hasBar ? "" : "pt-[env(safe-area-inset-top)]"} ${

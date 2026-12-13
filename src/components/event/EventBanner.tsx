@@ -6,6 +6,7 @@ import { useState } from "react";
 import { eventAlt } from "@/lib/event";
 import type { EventSettings } from "@/lib/types";
 import { IconZoom } from "../Icons";
+import { eventBookHref, eventHref } from "./eventText";
 import { EVENT_TEXT, EventLightbox, useEventLive, type EventLang, ZoomHint } from "./EventPoster";
 
 /**
@@ -40,12 +41,15 @@ export function EventBanner({ event, lang, bookingEnabled }: { event: EventSetti
             <button type="button" onClick={() => setZoomed(true)} className="btn btn-gold !min-h-12 cursor-pointer !px-2 !text-[0.72rem] min-[400px]:!px-4">
               <IconZoom className="hidden h-5 w-5 min-[400px]:block" /> {t.enlarge}
             </button>
-            {bookingEnabled && (
-              <Link href="/prenota" className="btn btn-line !min-h-12 cursor-pointer !px-2 !text-[0.72rem] min-[400px]:!px-4">
-                {t.book}
+            {bookingEnabled && event.dates.length > 0 && (
+              <Link href={eventBookHref(event.slug)} className="btn btn-line !min-h-12 cursor-pointer !px-2 !text-[0.72rem] min-[400px]:!px-4">
+                {t.bookSeat}
               </Link>
             )}
           </div>
+          <Link href={eventHref(event.slug, lang)} className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-gold underline underline-offset-4 hover:text-gold-light">
+            {t.seeEvent}
+          </Link>
         </div>
       </motion.div>
 

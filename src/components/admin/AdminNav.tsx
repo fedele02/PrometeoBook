@@ -34,7 +34,7 @@ export function AdminNav({ email, pending, showErrors }: { email: string; pendin
   const notifyActive = pathname.startsWith(`${ADMIN_PATH}/notifiche`);
   const errorsActive = pathname.startsWith(`${ADMIN_PATH}/errori`);
   const promoActive = pathname.startsWith(`${ADMIN_PATH}/locale/promozioni`);
-  const eventActive = pathname.startsWith(`${ADMIN_PATH}/locale/evento`);
+  const eventActive = pathname.startsWith(`${ADMIN_PATH}/locale/eventi`);
 
   return (
     <>
@@ -76,13 +76,13 @@ export function AdminNav({ email, pending, showErrors }: { email: string; pendin
             <IconTag className="h-4 w-4" /> Promozioni
           </Link>
           <Link
-            href={`${ADMIN_PATH}/locale/evento`}
+            href={`${ADMIN_PATH}/locale/eventi`}
             aria-current={eventActive ? "page" : undefined}
             className={`ml-4 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${
               eventActive ? "text-gold-light" : "text-cream/60 hover:bg-white/5 hover:text-cream"
             }`}
           >
-            <IconImage className="h-4 w-4" /> Evento
+            <IconImage className="h-4 w-4" /> Eventi
           </Link>
           <Link
             href={`${ADMIN_PATH}/notifiche`}

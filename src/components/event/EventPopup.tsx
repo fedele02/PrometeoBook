@@ -8,20 +8,23 @@ import { GOOGLE_TAGS, readChoice, subscribeConsent } from "@/lib/google-tag";
 import { eventAlt } from "@/lib/event";
 import type { EventSettings } from "@/lib/types";
 import { IconClose } from "../Icons";
-import { EVENT_TEXT, EventLightbox, OPEN_EVENT, useDialog, useEventLive, ZoomHint, type EventLang } from "./EventPoster";
+import { eventBookHref, eventHref } from "./eventText";
+import { EVENT_TEXT, EventLightbox, useDialog, useLiveEvents, ZoomHint, type EventLang } from "./EventPoster";
 
-const SEEN = "prometeo-event-popup";
+const SEEN = "prometeo-event-popups";
 
-const seenBefore = (key: string) => {
+const readSeen = (): string[] => {
   try {
-    return sessionStorage.getItem(SEEN) === key;
+    const v: unknown = JSON.parse(sessionStorage.getItem(SEEN) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   } catch {
-    return false;
+    return [];
   }
 };
+const seenBefore = (key: string) => readSeen().includes(key);
 const markSeen = (key: string) => {
   try {
-    sessionStorage.setItem(SEEN, key);
+    sessionStorage.setItem(SEEN, JSON.stringify([...readSeen(), key]));
   } catch {
     /* private mode: it may open again on the next page load, nothing worse */
   }
@@ -30,53 +33,43 @@ const markSeen = (key: string) => {
 /**
  * The poster as a popup when someone enters the site: home page only, once per visit,
  * after the cookie choice (never two layers at once), closable, and only on the event's days.
- * The bar at the top of the site opens it again on any page (OPEN_EVENT).
+ * With several events only the one with the nearest evening (among those with the popup on) opens;
+ * the ones already seen are remembered for the visit and never reopen.
  */
-export function EventPopup({ event, bookingEnabled }: { event: EventSettings; bookingEnabled: boolean }) {
+export function EventPopup({ events, bookingEnabled }: { events: EventSettings[]; bookingEnabled: boolean }) {
   const pathname = usePathname();
-  const live = useEventLive(event);
+  const event = useLiveEvents(events).find((e) => e.popup) ?? null;
   const choice = useSyncExternalStore(subscribeConsent, readChoice, () => "server" as const);
   const cookiesDecided = !GOOGLE_TAGS || (choice !== "server" && choice !== null);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState<string | null>(null);
   // the page it was opened on: leaving that page closes it
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const lang: EventLang = pathname === "/en" || pathname.startsWith("/en/") ? "en" : "it";
-  const key = `${event.image_url}|${event.from}|${event.to}`;
-  const eligible = event.popup && live && pathname === "/" && cookiesDecided;
+  const key = event ? `${event.id}|${event.image_url}|${event.from}|${event.to}` : "";
+  const eligible = key !== "" && pathname === "/" && cookiesDecided;
+  const ready = key !== "" && loaded === key;
 
   // the picture is fetched first, so the popup never opens empty or jumps
   useEffect(() => {
-    if (!event.popup || !live || !event.image_url) return;
+    if (!event) return;
     const img = new window.Image();
-    img.onload = () => setLoaded(true);
+    img.onload = () => setLoaded(key);
     img.src = event.image_url;
-  }, [event.popup, event.image_url, live]);
+  }, [event, key]);
 
   useEffect(() => {
-    if (!eligible || !loaded || seenBefore(key)) return;
+    if (!eligible || !ready || seenBefore(key)) return;
     const id = setTimeout(() => {
       markSeen(key);
       setOpenOn("/");
     }, 700);
     return () => clearTimeout(id);
-  }, [eligible, loaded, key]);
-
-  // asked again from the bar at the top: open now, wherever the visitor is
-  useEffect(() => {
-    if (!live) return;
-    const onOpen = () => {
-      markSeen(key);
-      setZoomed(false);
-      setOpenOn(location.pathname);
-    };
-    addEventListener(OPEN_EVENT, onOpen);
-    return () => removeEventListener(OPEN_EVENT, onOpen);
-  }, [live, key]);
+  }, [eligible, ready, key]);
 
   const close = useCallback(() => setOpenOn(null), []);
   // a link or the back button took the visitor elsewhere: the popup goes away with the page
-  const shown = openOn !== null && openOn === pathname;
+  const shown = event !== null && openOn !== null && openOn === pathname;
 
   return (
     <>
@@ -138,12 +131,12 @@ function Popup({
         </button>
 
         <div className="grid shrink-0 grid-cols-2 gap-2 p-3">
-          <button type="button" onClick={onZoom} className="btn btn-line !min-h-12 cursor-pointer !px-2 !text-[0.72rem]">
-            {t.enlarge}
-          </button>
-          {bookingEnabled ? (
-            <Link href="/prenota" onClick={onClose} className="btn btn-gold !min-h-12 cursor-pointer !px-2 !text-[0.72rem]">
-              {t.book}
+          <Link href={eventHref(event.slug, lang)} onClick={onClose} className="btn btn-line !min-h-12 cursor-pointer !px-2 !text-[0.72rem]">
+            {t.seeEvent}
+          </Link>
+          {bookingEnabled && event.dates.length > 0 ? (
+            <Link href={eventBookHref(event.slug)} onClick={onClose} className="btn btn-gold !min-h-12 cursor-pointer !px-2 !text-[0.72rem]">
+              {t.bookSeat}
             </Link>
           ) : (
             <button type="button" onClick={onClose} className="btn btn-gold !min-h-12 cursor-pointer !px-2 !text-[0.72rem]">

@@ -3,15 +3,18 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { getAvailability, submitBirthdayBooking, submitBooking, type Availability } from "@/app/(site)/prenota/actions";
+import { getAvailability, getEventAvailability, submitBirthdayBooking, submitBooking, type Availability } from "@/app/(site)/prenota/actions";
 import { telHref } from "@/lib/site";
-import { addDays, capitalize, dateParts, dayState, formatDateLong, romeNow } from "@/lib/time";
-import type { AppliedPromotion, OnlineStatus, Settings } from "@/lib/types";
+import { addDays, capitalize, dateParts, dayState, formatDateLong, romeNow, slotsForDate } from "@/lib/time";
+import type { AppliedPromotion, EventSettings, OnlineStatus, Settings } from "@/lib/types";
+import { isOnlyEventSlot } from "@/lib/event";
+import { bookableEventDates, eventBySlug, onlyEventsOnDay } from "@/lib/event-booking";
 import { onlineStatus } from "@/lib/customers";
 import { BIRTHDAY_CONSENT, birthdayKey, daysInMonth, MONTHS } from "@/lib/birthday";
 import { hoursLabel, percentLabel, promotionFor, promotionsOn } from "@/lib/promotions";
-import { IconCalendar, IconCheck, IconClose, IconClock, IconPhone, IconGift, IconTag, IconUser, IconUsers, IconWhatsapp } from "../Icons";
+import { IconCalendar, IconCheck, IconClose, IconClock, IconPhone, IconGift, IconSparkle, IconTag, IconUser, IconUsers, IconWhatsapp } from "../Icons";
 import { Calendar } from "./Calendar";
+import { EventGone, EventInvite, EventSummaryCard, OnlyEventPanel, type EventInfo } from "./EventBits";
 import { Choice, ErrorBox, Field, MorePeople, PromoNote, Slots, Title } from "./parts";
 import { downloadIcs } from "./ics";
 import { rememberBooking } from "@/lib/guest-bookings";
@@ -46,8 +49,21 @@ const shortDate = (d: string) => {
 /** `validity`: the days the offer was promised for, written out ("dal 31 ottobre al 4 novembre") */
 export type BirthdayLinkProps = { code: string; birthday: string; dates: string[]; name: string; phone: string; offer: string; validity: string };
 
-/** `whatsappAuto`: the guest gets an automatic "request received" message on WhatsApp. `birthday`: booking with the birthday link. */
-export function BookingWizard({ settings, whatsappAuto = false, birthday }: { settings: Settings; whatsappAuto?: boolean; birthday?: BirthdayLinkProps }) {
+/**
+ * `whatsappAuto`: the guest gets an automatic "request received" message on WhatsApp. `birthday`: booking with the birthday link.
+ * `eventSlug`: /prenota?evento=<slug>, booking for that event with its evening and service already fixed.
+ */
+export function BookingWizard({
+  settings,
+  whatsappAuto = false,
+  birthday,
+  eventSlug = "",
+}: {
+  settings: Settings;
+  whatsappAuto?: boolean;
+  birthday?: BirthdayLinkProps;
+  eventSlug?: string;
+}) {
   // any party can book online, up to a whole service; above the auto-confirm size it's a request
   const max = settings.booking.maxCoversPerService;
   const [step, setStep] = useState<Step>(0);
@@ -56,8 +72,15 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
   // Not rendered on the first step, so server and client markup match.
   const [today] = useState(() => romeNow().date);
 
+  // event booking: the event, and the evenings it can be booked on (all of them from the link; the tapped day from the calendar)
+  const linked = !birthday && eventSlug ? eventBySlug(settings.events, eventSlug) : null;
+  const linkedDates = linked ? bookableEventDates(settings, linked, today) : [];
+  const [evt, setEvt] = useState<EventSettings | null>(() => (linkedDates.length ? linked : null));
+  const [evtDates, setEvtDates] = useState<string[]>(linkedDates);
+
   const [people, setPeople] = useState<number | null>(null);
-  const [date, setDate] = useState<string | null>(null);
+  // an event with a single evening starts with it chosen
+  const [date, setDate] = useState<string | null>(() => (linkedDates.length === 1 ? linkedDates[0] : null));
   const [time, setTime] = useState<string | null>(null);
   const [name, setName] = useState(() => birthday?.name ?? savedGuest().name);
   const [phone, setPhone] = useState(() => birthday?.phone ?? savedGuest().phone);
@@ -101,9 +124,29 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const loadSlots = (d: string, p: number) => {
+  const loadSlots = (d: string, p: number, e: EventSettings | null = evt) => {
     setAvail(null);
-    startTransition(async () => setAvail(await getAvailability(d, p)));
+    startTransition(async () => setAvail(e ? await getEventAvailability(e.id, d, p) : await getAvailability(d, p)));
+  };
+
+  /** "Prenota il menù": the same booking becomes an event booking, with the evening fixed (the service is the event's). */
+  const startEvent = (info: EventInfo, d: string) => {
+    const e = settings.events.find((x) => x.id === info.id);
+    if (!e || !people) return;
+    setEvt(e);
+    setEvtDates([d]);
+    setDate(d);
+    setTime(null);
+    loadSlots(d, people, e);
+    go(2);
+  };
+  /** Back to a normal table: the evening is chosen again. */
+  const leaveEvent = () => {
+    setEvt(null);
+    setEvtDates([]);
+    setDate(null);
+    setTime(null);
+    go(1);
   };
 
   const pickPeople = (n: number) => {
@@ -115,6 +158,8 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
   const pickDate = (d: string) => {
     setDate(d);
     setTime(null);
+    // a day with an "only event" service: the panel under the calendar explains it before any time is offered
+    if (!evt && !birthday && onlyEventsOnDay(settings.events, d).length) return;
     loadSlots(d, people!);
     setTimeout(() => go(2), 150);
   };
@@ -147,6 +192,7 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
             date: date!,
             time: time!,
             people: people!,
+            ...(evt ? { event: evt.id } : {}),
             name,
             phone,
             notes,
@@ -173,7 +219,7 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
         setDonePromo(res.promotion);
         setDone(res.token);
         top.current?.scrollIntoView({ behavior: "smooth" });
-      } else if (res.slotFull) {
+      } else if (res.slotFull || ("onlyEvent" in res && res.onlyEvent)) {
         setTime(null);
         loadSlots(date!, people!);
         go(2);
@@ -185,10 +231,17 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
     });
   };
 
+  // the link points to an event that does not exist, is off, is over or not yet open to bookings
+  if (eventSlug && !birthday && !evt && done === null) {
+    if (!linked) return <EventGone kind="missing" />;
+    if (!linkedDates.length) return <EventGone kind={linked.dates.length > 0 && linked.dates.every((d) => d < today) ? "ended" : linked.dates.some((d) => d >= today) ? "early" : "nodates"} />;
+  }
+
   if (done !== null)
     return (
       <Done
         token={done}
+        eventTitle={evt ? evt.title || "Evento" : null}
         status={doneStatus}
         promotion={donePromo}
         birthdayOffer={birthday?.offer ?? null}
@@ -218,6 +271,7 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
 
   return (
     <div ref={top} className="scroll-mt-[calc(var(--header-h,4rem)+1rem)] border border-ink/15 bg-white">
+      {evt && <EventSummaryCard event={evt} dates={evtDates} date={date} onLeave={leaveEvent} />}
       <div className="grid grid-cols-3 border-b border-ink/15" role="tablist" aria-label="La tua prenotazione">
         {tabs.map((t, i) => {
           const current = step === t.step;
@@ -292,7 +346,20 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
               </>
             )}
 
-            {step === 1 && !birthday && (
+            {step === 1 && !birthday && evt && (
+              <>
+                <Title>{evtDates.length > 1 ? "Quale serata?" : "La serata dell'evento"}</Title>
+                <div className="mt-5 grid grid-cols-2 gap-2.5">
+                  {evtDates.map((d) => (
+                    <Choice key={d} selected={date === d} onClick={() => pickDate(d)} className="flex-col py-4">
+                      <span className="text-lg">{capitalize(shortDate(d))}</span>
+                    </Choice>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {step === 1 && !birthday && !evt && (
               <>
                 <Title>Quale giorno?</Title>
                 <div className="mt-5 grid grid-cols-2 gap-2.5">
@@ -310,6 +377,20 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
                   <span className="h-px flex-1 bg-ink/15" /> oppure scegli dal calendario <span className="h-px flex-1 bg-ink/15" />
                 </div>
                 <Calendar settings={settings} today={today} value={date} onPick={pickDate} />
+                {date && onlyEventsOnDay(settings.events, date).length > 0 && (
+                  <OnlyEventPanel
+                    date={date}
+                    events={onlyEventsOnDay(settings.events, date)}
+                    free={slotsForDate(settings, date)
+                      .map((s) => s.label)
+                      .filter((l) => !isOnlyEventSlot(settings.events, date, l === "Pranzo" ? "lunch" : "dinner"))}
+                    onBook={(e) => startEvent(e, date)}
+                    onNormal={() => {
+                      loadSlots(date, people!);
+                      go(2);
+                    }}
+                  />
+                )}
               </>
             )}
 
@@ -318,11 +399,27 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
                 <Title>A che ora?</Title>
                 <p className="mt-1 text-ink/60">{capitalize(formatDateLong(date))}</p>
                 {/* conditions visible before choosing: the restaurant's own words */}
-                {!birthday && dayPromotions(settings, date, avail).map((p) => (
+                {!birthday && !evt && dayPromotions(settings, date, avail).map((p) => (
                   <PromoNote key={p.id} title={`${percentLabel(p.percent)} · ${p.name}`} lines={[capitalize(hoursLabel(p)), p.conditions]} />
                 ))}
+                {/* an event that does not exclude normal tables: an invitation, never a block */}
+                {!birthday && !evt && avail && !avail.closed && (
+                  <EventInvite
+                    events={[...new Map(avail.services.flatMap((s) => (s.events ?? []).filter((e) => !e.only)).map((e) => [e.id, e])).values()]}
+                    onBook={(e) => startEvent(e, date)}
+                  />
+                )}
                 {error && <ErrorBox>{error.msg}</ErrorBox>}
-                <Slots avail={avail} loading={pending} time={time} onPick={pickTime} onChangeDay={() => go(1)} phone={settings.phone} hidePromo={!!birthday} />
+                <Slots
+                  avail={avail}
+                  loading={pending}
+                  time={time}
+                  onPick={pickTime}
+                  onChangeDay={() => go(1)}
+                  phone={settings.phone}
+                  hidePromo={!!birthday || !!evt}
+                  onBookEvent={birthday || evt ? undefined : (e) => startEvent(e, date)}
+                />
               </>
             )}
 
@@ -332,7 +429,7 @@ export function BookingWizard({ settings, whatsappAuto = false, birthday }: { se
                 <p className="mt-1 text-ink/60">
                   {capitalize(formatDateLong(date))}, ore {time}, {people} {people === 1 ? "persona" : "persone"}
                 </p>
-                {birthday ? <BirthdayOffer offer={birthday.offer} validity={birthday.validity} /> : <AppliedPromo promotion={promotionFor(settings, date, time)} />}
+                {birthday ? <BirthdayOffer offer={birthday.offer} validity={birthday.validity} /> : <AppliedPromo promotion={evt ? null : promotionFor(settings, date, time)} />}
 
                 <Field label="Nome e cognome" error={error?.field === "name"}>
                   <input
@@ -592,6 +689,7 @@ function AppliedPromo({ promotion }: { promotion: AppliedPromotion | null }) {
 
 function Done({
   token,
+  eventTitle,
   status,
   promotion,
   birthdayOffer,
@@ -601,6 +699,8 @@ function Done({
   onAgain,
 }: {
   token: string;
+  /** booked for an event: its title */
+  eventTitle: string | null;
   status: OnlineStatus;
   promotion: AppliedPromotion | null;
   /** booked with the birthday link: the offer */
@@ -614,6 +714,7 @@ function Done({
   const firstName = summary.name.split(" ")[0];
   const confirmed = status === "confirmed";
   const rows = [
+    ...(eventTitle ? [{ icon: IconSparkle, label: "Evento", value: eventTitle }] : []),
     { icon: IconCalendar, label: "Giorno", value: capitalize(formatDateLong(summary.date)) },
     { icon: IconClock, label: "Ora", value: summary.time },
     { icon: IconUsers, label: "Persone", value: `${summary.people} ${summary.people === 1 ? "persona" : "persone"}` },

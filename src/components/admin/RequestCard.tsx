@@ -9,7 +9,8 @@ import { capitalize, formatDateLong, serviceLabel } from "@/lib/time";
 import type { Booking, Settings, WhatsappKind } from "@/lib/types";
 import { IconCheck, IconNote, IconPhone, IconUser, IconWhatsapp } from "../Icons";
 import { GuestChange } from "./GuestChange";
-import { BirthdayLine, PromoLine } from "./PromoLine";
+import { eventById } from "@/lib/event-booking";
+import { BirthdayLine, EventLine, PromoLine } from "./PromoLine";
 import { useToast } from "./ui";
 
 export type Request = Booking & { history: string; ago: string };
@@ -178,6 +179,7 @@ export function RequestCard({ b, settings, waAuto, showDate, fresh }: { b: Reque
         <IconUser className="mt-px h-4 w-4 shrink-0" /> {b.history}
       </p>
       <GuestChange b={b} />
+      {b.event_id && <EventLine title={eventById(settings.events, b.event_id)?.title || "Evento"} />}
       {b.promotion && <PromoLine p={b.promotion} />}
       {b.birthday_offer && <BirthdayLine offer={b.birthday_offer} />}
       {b.notes && (

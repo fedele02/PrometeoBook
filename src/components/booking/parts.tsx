@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Availability } from "@/app/(site)/prenota/actions";
+import Link from "next/link";
+import type { Availability, EventNote } from "@/app/(site)/prenota/actions";
 import { telHref } from "@/lib/site";
 import { percentLabel } from "@/lib/promotions";
 import { IconMinus, IconPhone, IconPlus, IconTag } from "../Icons";
@@ -83,6 +84,7 @@ export function Slots({
   onChangeDay,
   phone,
   hidePromo,
+  onBookEvent,
 }: {
   avail: Availability | null;
   loading: boolean;
@@ -92,6 +94,8 @@ export function Slots({
   phone: string;
   /** birthday link: promotions don't apply, so no discount badges */
   hidePromo?: boolean;
+  /** "Prenota il menù" on a service reserved to an event; without it the note has no button (guest's own page) */
+  onBookEvent?: (e: EventNote) => void;
 }) {
   if (loading || !avail)
     return (
@@ -103,10 +107,12 @@ export function Slots({
     );
 
   const allFull = !avail.closed && avail.services.every((s) => s.full);
+  // the seats of the event are the reason: say so ("Evento al completo"), not "al completo per questo giorno"
+  const eventFull = !avail.closed && avail.services.some((s) => s.eventFull);
   if (avail.closed || allFull)
     return (
       <div className="mt-6 border border-ink/15 bg-paper p-5">
-        <p className="text-lg font-semibold">{avail.closed ? avail.reason : "Siamo spiacenti, siamo al completo per questo giorno."}</p>
+        <p className="text-lg font-semibold">{avail.closed ? avail.reason : eventFull ? "Evento al completo." : "Siamo spiacenti, siamo al completo per questo giorno."}</p>
         <p className="mt-1 text-ink/60">Prova con un altro giorno{phone ? " oppure chiamaci" : ""}.</p>
         <button type="button" onClick={onChangeDay} className="btn btn-dark mt-5 w-full">
           Scegli un altro giorno
@@ -124,10 +130,33 @@ export function Slots({
       {avail.services.map((svc) => (
         <div key={svc.label}>
           <p className="text-sm font-semibold uppercase tracking-[0.16em] text-ink/55">{svc.label}</p>
-          {svc.full ? (
+          {svc.events?.some((e) => e.only) ? (
+            // normal tables are not taken in this service: only the event menu
+            <div className="mt-2.5 space-y-2.5">
+              {svc.events
+                .filter((e) => e.only)
+                .map((e) => (
+                  <div key={e.id} className="border-l-2 border-gold-deep bg-paper px-4 py-3">
+                    <p className="font-semibold">
+                      Per {svc.label === "Pranzo" ? "questo pranzo" : "questa sera"} è disponibile solo il menù «{e.title || "evento"}»
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
+                      {onBookEvent && (
+                        <button type="button" onClick={() => onBookEvent(e)} className="min-h-11 font-semibold underline underline-offset-4">
+                          Prenota il menù
+                        </button>
+                      )}
+                      <Link href={`/eventi/${e.slug}`} className="inline-flex min-h-11 items-center text-ink/70 underline underline-offset-4">
+                        Vedi evento del giorno
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          ) : svc.full ? (
             // seats are counted per service: when it's full, every time of it is
             <p className="mt-2.5 border border-ink/15 bg-paper px-4 py-3 text-ink/70">
-              Siamo spiacenti, siamo al completo per {svc.label === "Pranzo" ? "il pranzo" : "la cena"}.
+              {svc.eventFull ? "Evento al completo" : `Siamo spiacenti, siamo al completo per ${svc.label === "Pranzo" ? "il pranzo" : "la cena"}`}.
             </p>
           ) : (
             <div className="mt-2.5 grid grid-cols-3 gap-2.5">

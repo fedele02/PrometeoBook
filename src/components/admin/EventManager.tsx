@@ -1,81 +1,329 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { saveEventAction } from "@/app/gestore-prometeo-2026/actions";
-import { eventPeriodLabel, eventState } from "@/lib/event";
+import { saveEventsAction } from "@/app/gestore-prometeo-2026/actions";
+import { blankEvent, eventPeriodLabel, eventSlug, eventState, eventWarnings, SERVICE_NAME, uniqueSlug } from "@/lib/event";
 import { ADMIN_PATH } from "@/lib/pwa";
-import { addDays } from "@/lib/time";
-import type { EventSettings } from "@/lib/types";
-import { IconChevron } from "../Icons";
+import { addDays, capitalize, formatDateLong } from "@/lib/time";
+import type { EventService, EventSettings, Settings } from "@/lib/types";
+import { IconChevron, IconEdit, IconImage, IconPlus, IconTrash } from "../Icons";
 import { ImagePicker, POSTER_SIDE } from "./ImagePicker";
-import { Card, FieldLabel, PageTitle, Toggle, smallInput, useToast } from "./ui";
+import { Card, FieldLabel, PageTitle, Toggle, iconBtn, smallInput, useToast } from "./ui";
+
+const MAX_EVENTS = 20;
 
 const STATE = {
-  live: { label: "Visibile adesso", cls: "bg-ok/15 text-ok" },
-  next: { label: "In programma", cls: "bg-gold/15 text-gold-light" },
-  past: { label: "Terminato", cls: "bg-white/[0.06] text-cream/55" },
+  live: { label: "In corso", cls: "bg-ok/15 text-ok" },
+  next: { label: "Programmato", cls: "bg-gold/15 text-gold-light" },
+  past: { label: "Concluso", cls: "bg-white/[0.06] text-cream/55" },
   empty: { label: "Incompleto", cls: "bg-ember/15 text-ember" },
   off: { label: "Spento", cls: "bg-white/[0.06] text-cream/55" },
 } as const;
 
-/** Gestione → Evento: the poster, the days it shows, and whether it also opens as a popup. */
-export function EventManager({ initial, today }: { initial: EventSettings; today: string }) {
+const SERVICES: { value: EventService; label: string; hint: string }[] = [
+  { value: "lunch", label: "Pranzo", hint: "Solo a pranzo" },
+  { value: "dinner", label: "Cena", hint: "Solo a cena" },
+  { value: "both", label: "Pranzo e cena", hint: "Entrambi i servizi" },
+];
+
+const newId = () => `evento-${crypto.randomUUID().slice(0, 8)}`;
+
+/** Gestione → Eventi: the list of events and the form of each (poster, evenings, service, menu). */
+export function EventManager({ initial, settings, today }: { initial: EventSettings[]; settings: Settings; today: string }) {
   const router = useRouter();
   const toast = useToast();
-  const [e, setE] = useState(initial);
-  const [saved, setSaved] = useState(JSON.stringify(initial));
+  const [events, setEvents] = useState(initial);
+  // the event being edited (a copy) and whether it is a new one, not in the list yet
+  const [editing, setEditing] = useState<EventSettings | null>(null);
   const [busy, start] = useTransition();
-  const up = (patch: Partial<EventSettings>) => setE((x) => ({ ...x, ...patch }));
-  const dirty = JSON.stringify(e) !== saved;
-  const state = STATE[eventState(e, today)];
 
-  const save = () =>
+  const persist = (next: EventSettings[], done: string, after?: () => void) =>
     start(async () => {
-      const res = await saveEventAction(e);
+      const res = await saveEventsAction(next);
       if (!res.ok) return toast(res.error, "error");
-      setSaved(JSON.stringify(e));
-      toast(e.enabled ? "Evento pubblicato" : "Salvato (evento spento)");
+      setEvents(next);
+      after?.();
+      toast(done);
       router.refresh();
     });
 
-  // handy defaults: the first day is today, the last a week later
-  const turnOn = (v: boolean) => up({ enabled: v, ...(v && !e.from ? { from: today, to: addDays(today, 7) } : {}) });
-  const ready = e.image_url !== "" && e.from !== "" && e.to !== "";
+  const exists = (id: string) => events.some((x) => x.id === id);
+  const create = () => setEditing(blankEvent(newId(), uniqueSlug("evento", events.map((x) => x.slug))));
+  const save = (e: EventSettings) => {
+    const next = exists(e.id) ? events.map((x) => (x.id === e.id ? e : x)) : [...events, e];
+    persist(next, e.enabled ? "Evento salvato e pubblicato" : "Salvato (evento spento)", () => setEditing(null));
+  };
+  // same poster and texts, new id and page address, switched off and without evenings
+  const duplicate = (e: EventSettings) => {
+    const slug = uniqueSlug(e.slug, events.map((x) => x.slug));
+    const copy: EventSettings = { ...e, id: newId(), slug, enabled: false, dates: [], title: e.title ? `${e.title} (copia)` : "" };
+    const i = events.findIndex((x) => x.id === e.id);
+    persist([...events.slice(0, i + 1), copy, ...events.slice(i + 1)], "Evento duplicato: scegli le nuove serate e accendilo");
+  };
+  const remove = (id: string) => persist(events.filter((x) => x.id !== id), "Evento eliminato");
+  const move = (id: string, by: -1 | 1) => {
+    const i = events.findIndex((x) => x.id === id);
+    const j = i + by;
+    if (j < 0 || j >= events.length) return;
+    const next = [...events];
+    [next[i], next[j]] = [next[j], next[i]];
+    persist(next, "Ordine salvato");
+  };
+  const toggle = (e: EventSettings, enabled: boolean) => persist(events.map((x) => (x.id === e.id ? { ...x, enabled } : x)), enabled ? "Evento acceso" : "Evento spento");
 
   return (
-    <div className="pb-28">
+    <div className="pb-12">
       <Link href={`${ADMIN_PATH}/locale`} className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-cream/60 hover:text-cream">
         <IconChevron dir="left" className="h-4 w-4" /> Locale e orari
       </Link>
-      <PageTitle title="Evento in evidenza" subtitle="Una locandina (menù speciale, serata, offerta della settimana) che esce da sola nei giorni che scegli." />
+      <PageTitle title="Eventi" subtitle="Menù speciali e serate: locandina, giorni in cui si vede, serate e servizio.">
+        {!editing && events.length < MAX_EVENTS && (
+          <button type="button" onClick={create} className="btn btn-gold min-h-12 px-5 text-xs">
+            <IconPlus className="h-4 w-4" /> Nuovo
+          </button>
+        )}
+      </PageTitle>
 
-      <div className="space-y-5">
-        <Card>
-          <Toggle
-            checked={e.enabled}
-            onChange={turnOn}
-            label="Mostra l'evento sul sito"
-            hint="Spento, la locandina non esce anche se i giorni sono quelli giusti"
-          />
-          <p className="mt-4">
-            <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${state.cls}`}>{state.label}</span>
-            {e.enabled && e.from && e.to && <span className="ml-3 text-sm text-cream/60">{eventPeriodLabel(e)}</span>}
+      <div className="space-y-4">
+        {editing && !exists(editing.id) && (
+          <Editor value={editing} onChange={setEditing} onCancel={() => setEditing(null)} onSave={save} busy={busy} today={today} settings={settings} events={events} />
+        )}
+
+        {events.length === 0 && !editing && (
+          <Card>
+            <p className="text-cream/70">Nessun evento.</p>
+            <p className="mt-1 text-sm text-cream/50">Con “Nuovo” aggiungi una locandina, le serate e il servizio (pranzo, cena o entrambi).</p>
+          </Card>
+        )}
+
+        <ul className="space-y-3">
+          {events.map((e, i) =>
+            editing?.id === e.id ? (
+              <li key={e.id}>
+                <Editor value={editing} onChange={setEditing} onCancel={() => setEditing(null)} onSave={save} busy={busy} today={today} settings={settings} events={events} />
+              </li>
+            ) : (
+              <EventItem
+                key={e.id}
+                e={e}
+                today={today}
+                busy={busy}
+                first={i === 0}
+                last={i === events.length - 1}
+                canDuplicate={events.length < MAX_EVENTS}
+                onEdit={() => setEditing({ ...e, dates: [...e.dates] })}
+                onToggle={(v) => toggle(e, v)}
+                onDuplicate={() => duplicate(e)}
+                onMove={(by) => move(e.id, by)}
+                onRemove={() => remove(e.id)}
+              />
+            ),
+          )}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- list ---------- */
+
+function EventItem({
+  e,
+  today,
+  busy,
+  first,
+  last,
+  canDuplicate,
+  onEdit,
+  onToggle,
+  onDuplicate,
+  onMove,
+  onRemove,
+}: {
+  e: EventSettings;
+  today: string;
+  busy: boolean;
+  first: boolean;
+  last: boolean;
+  canDuplicate: boolean;
+  onEdit: () => void;
+  onToggle: (v: boolean) => void;
+  onDuplicate: () => void;
+  onMove: (by: -1 | 1) => void;
+  onRemove: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const st = STATE[eventState(e, today)];
+  const title = e.title || "Evento senza titolo";
+  return (
+    <li className="rounded-lg border border-white/[0.07] bg-ink-2 p-4 md:p-5">
+      <div className="flex items-start gap-4">
+        <span className="relative grid h-20 w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-white/[0.05] text-cream/40">
+          {e.image_url ? <Image src={e.image_url} alt="" fill sizes="56px" className="object-cover" /> : <IconImage className="h-6 w-6" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="text-lg font-semibold leading-snug">{title}</span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.cls}`}>{st.label}</span>
+            {e.only_event && <span className="rounded-full bg-gold/15 px-2.5 py-0.5 text-xs font-semibold text-gold-light">Solo menu evento</span>}
           </p>
-        </Card>
+          <p className="mt-1 text-sm text-cream/75">
+            {SERVICE_NAME[e.service]}
+            {e.price > 0 && ` · ${e.price.toLocaleString("it-IT")} € a persona`}
+          </p>
+          <p className="text-sm text-cream/60">
+            {e.dates.length ? e.dates.map((d) => capitalize(formatDateLong(d))).join(" · ") : "Nessuna serata scelta"}
+          </p>
+          {e.from && e.to && <p className="text-xs text-cream/45">Si vede sul sito {eventPeriodLabel(e)}</p>}
+        </div>
+        <Toggle checked={e.enabled} onChange={onToggle} disabled={busy} />
+      </div>
+      {asking ? (
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+          <span className="flex-1 text-sm">Eliminare l&apos;evento? Le prenotazioni già fatte restano.</span>
+          <button type="button" onClick={() => setAsking(false)} className="btn btn-line min-h-11 px-4 text-xs">
+            No
+          </button>
+          <button type="button" onClick={onRemove} disabled={busy} className="btn min-h-11 bg-ember px-4 text-xs text-ink disabled:opacity-60">
+            Sì, elimina
+          </button>
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+          <button type="button" onClick={onEdit} className="btn btn-line min-h-11 flex-1 px-4 text-xs">
+            <IconEdit className="h-4 w-4" /> Modifica
+          </button>
+          <button type="button" onClick={onDuplicate} disabled={busy || !canDuplicate} className="btn btn-line min-h-11 px-4 text-xs disabled:opacity-40">
+            Duplica
+          </button>
+          <button type="button" onClick={() => onMove(-1)} disabled={busy || first} className={iconBtn + " !h-11 !w-11"} aria-label={`Sposta su ${title}`}>
+            <IconChevron dir="up" className="h-4 w-4" />
+          </button>
+          <button type="button" onClick={() => onMove(1)} disabled={busy || last} className={iconBtn + " !h-11 !w-11"} aria-label={`Sposta giù ${title}`}>
+            <IconChevron dir="down" className="h-4 w-4" />
+          </button>
+          <button type="button" onClick={() => setAsking(true)} className={iconBtn + " !h-11 !w-11"} aria-label={`Elimina ${title}`}>
+            <IconTrash className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
 
-        <Card>
-          <h2 className="font-display text-lg tracking-[0.06em]">Locandina</h2>
-          <p className="mb-4 mt-1 text-sm text-cream/55">
+/* ---------- form ---------- */
+
+function Editor({
+  value: e,
+  onChange,
+  onCancel,
+  onSave,
+  busy,
+  today,
+  settings,
+  events,
+}: {
+  value: EventSettings;
+  onChange: (e: EventSettings) => void;
+  onCancel: () => void;
+  onSave: (e: EventSettings) => void;
+  busy: boolean;
+  today: string;
+  settings: Settings;
+  events: EventSettings[];
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [newDate, setNewDate] = useState("");
+  // the page address follows the title of a new event until edited by hand; a saved one never changes by itself
+  const [slugByHand, setSlugByHand] = useState(e.title !== "");
+  const up = (patch: Partial<EventSettings>) => onChange({ ...e, ...patch });
+  const others = events.filter((x) => x.id !== e.id);
+  const warnings = eventWarnings({ ...settings, events: [...others, e] }, e);
+
+  const setTitle = (title: string) => up({ title, ...(slugByHand ? {} : { slug: uniqueSlug(eventSlug(title), others.map((x) => x.slug)) }) });
+  // handy defaults: visible from today, until the first evening (or a week)
+  const turnOn = (v: boolean) => up({ enabled: v, ...(v && !e.from ? { from: today, to: e.dates[0] && e.dates[0] >= today ? e.dates[0] : addDays(today, 7) } : {}) });
+  const addDate = () => {
+    if (!newDate || e.dates.includes(newDate)) return;
+    up({ dates: [...e.dates, newDate].sort() });
+    setNewDate("");
+  };
+
+  const submit = () => {
+    const clean: EventSettings = { ...e, title: e.title.trim(), details: e.details.trim(), menu_it: e.menu_it.trim(), menu_en: e.menu_en.trim(), slug: e.slug.trim() };
+    // same checks as the server (eventSchema), so the message comes before the round trip
+    if (clean.enabled && !clean.image_url) return setError("Carica la locandina prima di pubblicare.");
+    if (clean.enabled && (!clean.from || !clean.to)) return setError("Scegli il primo e l'ultimo giorno in cui l'evento si vede.");
+    if (clean.from && clean.to && clean.from > clean.to) return setError("Il primo giorno viene dopo l'ultimo.");
+    if (clean.enabled && clean.dates.length === 0) return setError("Aggiungi almeno una serata dell'evento prima di pubblicare.");
+    if (clean.from && clean.dates.some((d) => d < clean.from)) return setError("Le serate non possono cadere prima del primo giorno in cui l'evento si vede.");
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(clean.slug)) return setError("L'indirizzo della pagina può avere solo lettere minuscole, numeri e trattini.");
+    if (others.some((x) => x.slug === clean.slug)) return setError("Un altro evento ha già questo indirizzo di pagina: cambialo.");
+    setError(null);
+    onSave(clean);
+  };
+
+  const numberField = (key: "max_covers_lunch" | "max_covers_dinner") => (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={0}
+      max={1000}
+      value={e[key] || ""}
+      placeholder="Nessun limite"
+      onChange={(ev) => up({ [key]: Math.max(0, Math.round(Number(ev.target.value) || 0)) })}
+      className={smallInput}
+    />
+  );
+
+  return (
+    <Card className="border-gold/40">
+      <h2 className="font-display text-lg tracking-[0.06em]">{e.title || "Nuovo evento"}</h2>
+
+      <div className="mt-5 space-y-6">
+        <Toggle
+          checked={e.enabled}
+          onChange={turnOn}
+          label="Mostra l'evento sul sito"
+          hint="Spento, l'evento non esce anche se i giorni sono quelli giusti"
+        />
+
+        <div className="space-y-4">
+          <FieldLabel label="Titolo" hint="es. “Menù Degustazione”">
+            <input value={e.title} onChange={(ev) => setTitle(ev.target.value)} maxLength={80} className={smallInput} />
+          </FieldLabel>
+          <FieldLabel label="Dettagli" hint="Una riga con data, ora e prezzo, come li vuoi mostrare">
+            <input value={e.details} onChange={(ev) => up({ details: ev.target.value })} maxLength={120} className={smallInput} />
+          </FieldLabel>
+          <FieldLabel label="Indirizzo della pagina" hint={`Il link sarà /eventi/${e.slug || "…"}. Solo lettere minuscole, numeri e trattini`}>
+            <input
+              value={e.slug}
+              onChange={(ev) => {
+                setSlugByHand(true);
+                up({ slug: ev.target.value.toLowerCase().replace(/\s+/g, "-") });
+              }}
+              maxLength={60}
+              autoCapitalize="none"
+              spellCheck={false}
+              className={smallInput}
+            />
+          </FieldLabel>
+        </div>
+
+        <div>
+          <h3 className="text-sm font-semibold text-cream/85">Locandina</h3>
+          <p className="mb-3 mt-1 text-sm text-cream/55">
             Carica l&apos;immagine intera, anche verticale: il cliente la ingrandisce con due dita per leggere i dettagli. Meglio se il testo è grande e nitido.
           </p>
           <ImagePicker value={e.image_url} onChange={(url) => up({ image_url: url })} maxSide={POSTER_SIDE} poster />
-        </Card>
+        </div>
 
-        <Card>
-          <h2 className="font-display text-lg tracking-[0.06em]">Quando si vede</h2>
-          <p className="mb-4 mt-1 text-sm text-cream/55">Il sito la mostra da solo dal primo all&apos;ultimo giorno (entrambi inclusi) e poi la toglie.</p>
+        <div>
+          <h3 className="text-sm font-semibold text-cream/85">Quando si vede sul sito</h3>
+          <p className="mb-3 mt-1 text-sm text-cream/55">Il sito la mostra da solo dal primo all&apos;ultimo giorno (entrambi inclusi) e poi la toglie.</p>
           <div className="grid grid-cols-2 gap-3">
             <FieldLabel label="Dal">
               <input type="date" value={e.from} onChange={(ev) => up({ from: ev.target.value })} className={`${smallInput} [color-scheme:dark]`} />
@@ -84,51 +332,135 @@ export function EventManager({ initial, today }: { initial: EventSettings; today
               <input type="date" value={e.to} min={e.from || undefined} onChange={(ev) => up({ to: ev.target.value })} className={`${smallInput} [color-scheme:dark]`} />
             </FieldLabel>
           </div>
-        </Card>
-
-        <Card>
-          <h2 className="font-display text-lg tracking-[0.06em]">Testi accanto alla locandina</h2>
-          <p className="mb-4 mt-1 text-sm text-cream/55">Facoltativi: compaiono sopra il menu, vicino alla locandina piccola.</p>
-          <div className="space-y-4">
-            <FieldLabel label="Titolo" hint="es. “Menù Degustazione”">
-              <input value={e.title} onChange={(ev) => up({ title: ev.target.value })} maxLength={80} className={smallInput} />
-            </FieldLabel>
-            <FieldLabel label="Dettagli" hint="Una riga con data, ora e prezzo, come li vuoi mostrare">
-              <input value={e.details} onChange={(ev) => up({ details: ev.target.value })} maxLength={120} className={smallInput} />
-            </FieldLabel>
-          </div>
-        </Card>
-
-        <Card>
-          <Toggle
-            checked={e.popup}
-            onChange={(v) => up({ popup: v })}
-            label="Apri anche come finestra all'ingresso"
-            hint="Compare una volta a visita sulla pagina iniziale, il cliente la chiude con la X. Sopra il menu resta comunque."
-          />
-        </Card>
-
-        <Card>
-          <Toggle
-            checked={e.bar}
-            onChange={(v) => up({ bar: v })}
-            label="Mostra anche nella barra in cima al sito"
-            hint="Titolo e dettagli con “Guarda la locandina”: toccandola la locandina si riapre su qualsiasi pagina. Se è acceso l'Avviso in Locale e orari, si vede quello."
-          />
-        </Card>
-      </div>
-
-      {/* save bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-ink/95 px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 backdrop-blur md:left-64">
-        <div className="mx-auto flex max-w-3xl items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-cream/60">
-            {dirty ? (e.enabled && !ready ? "Mancano la locandina o i giorni" : "Modifiche non pubblicate") : "Tutto pubblicato"}
-          </p>
-          <button type="button" onClick={save} disabled={busy || !dirty} className="btn btn-gold min-h-12 px-6 text-xs disabled:opacity-40">
-            {busy ? "Salvo…" : "Pubblica"}
-          </button>
         </div>
+
+        <div>
+          <h3 className="text-sm font-semibold text-cream/85">Serate dell&apos;evento</h3>
+          <p className="mb-3 mt-1 text-sm text-cream/55">
+            I giorni in cui l&apos;evento si svolge davvero (almeno uno per pubblicarlo). Possono cadere dopo l&apos;ultimo giorno in cui si vede, non prima del primo.
+          </p>
+          {e.dates.length > 0 && (
+            <ul className="mb-3 flex flex-wrap gap-2">
+              {e.dates.map((d) => (
+                <li key={d} className="flex items-center gap-1 rounded-full border border-gold/40 bg-gold/10 py-1 pl-4 pr-1 text-sm font-semibold">
+                  {capitalize(formatDateLong(d))}
+                  <button type="button" onClick={() => up({ dates: e.dates.filter((x) => x !== d) })} className="grid h-9 w-9 place-items-center rounded-full text-cream/70 hover:bg-white/10" aria-label={`Togli la serata del ${formatDateLong(d)}`}>
+                    <IconTrash className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex items-end gap-2">
+            <label className="min-w-0 flex-1">
+              <span className="sr-only">Nuova serata</span>
+              <input type="date" value={newDate} onChange={(ev) => setNewDate(ev.target.value)} className={`${smallInput} [color-scheme:dark]`} />
+            </label>
+            <button type="button" onClick={addDate} disabled={!newDate || e.dates.includes(newDate)} className="btn btn-line min-h-12 px-4 text-xs disabled:opacity-40">
+              <IconPlus className="h-4 w-4" /> Aggiungi
+            </button>
+          </div>
+        </div>
+
+        <fieldset>
+          <legend className="text-sm font-semibold text-cream/85">Servizio</legend>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {SERVICES.map((s) => (
+              <button
+                key={s.value}
+                type="button"
+                aria-pressed={e.service === s.value}
+                onClick={() => up({ service: s.value })}
+                className={`min-h-14 rounded-lg border px-4 py-2 text-left transition-colors ${
+                  e.service === s.value ? "border-gold bg-gold/15 text-gold-light" : "border-white/15 text-cream/75 hover:border-white/30"
+                }`}
+              >
+                <span className="block font-semibold">{s.label}</span>
+                <span className="block text-xs text-cream/55">{s.hint}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <FieldLabel label="Prezzo a persona (€)" hint="Vuoto = non indicato">
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={5000}
+              step="0.01"
+              value={e.price || ""}
+              onChange={(ev) => up({ price: Math.max(0, Math.round((Number(ev.target.value) || 0) * 100) / 100) })}
+              className={smallInput}
+            />
+          </FieldLabel>
+          {e.service !== "dinner" && (
+            <FieldLabel label="Posti a pranzo" hint="Coperti massimi">
+              {numberField("max_covers_lunch")}
+            </FieldLabel>
+          )}
+          {e.service !== "lunch" && (
+            <FieldLabel label="Posti a cena" hint="Coperti massimi">
+              {numberField("max_covers_dinner")}
+            </FieldLabel>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          <FieldLabel label="Menù (italiano)" hint="Facoltativo. Una voce per riga: scrivilo come deve comparire, nulla viene aggiunto dal sito">
+            <textarea value={e.menu_it} onChange={(ev) => up({ menu_it: ev.target.value })} rows={6} maxLength={3000} className={`${smallInput} !min-h-32`} />
+          </FieldLabel>
+          <FieldLabel label="Menù (inglese)" hint="Facoltativo, per i clienti stranieri">
+            <textarea value={e.menu_en} onChange={(ev) => up({ menu_en: ev.target.value })} rows={6} maxLength={3000} className={`${smallInput} !min-h-32`} />
+          </FieldLabel>
+        </div>
+
+        <Toggle
+          checked={e.only_event}
+          onChange={(v) => up({ only_event: v })}
+          label="Solo menu evento"
+          hint="Nelle serate dell'evento e nel suo servizio non si accettano prenotazioni normali: si può prenotare solo il menu. Il servizio non coperto (es. il pranzo di un evento a cena) resta prenotabile. Le prenotazioni già fatte non vengono toccate."
+        />
+
+        <Toggle
+          checked={e.popup}
+          onChange={(v) => up({ popup: v })}
+          label="Apri anche come finestra all'ingresso"
+          hint="Compare una volta a visita sulla pagina iniziale, il cliente la chiude con la X."
+        />
+        <Toggle
+          checked={e.bar}
+          onChange={(v) => up({ bar: v })}
+          label="Mostra anche nella barra in cima al sito"
+          hint="Titolo e dettagli con “Guarda la locandina”: toccandola la locandina si riapre su qualsiasi pagina. Se è acceso l'Avviso in Locale e orari, si vede quello."
+        />
       </div>
-    </div>
+
+      {warnings.length > 0 && (
+        <div role="status" className="mt-6 rounded-md bg-ember/15 px-4 py-3 text-sm">
+          <p className="font-semibold">Controlla prima di pubblicare</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-cream/80">
+            {warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="mt-5 rounded-md bg-ember/15 px-4 py-3 text-sm">
+          {error}
+        </p>
+      )}
+
+      <div className="mt-6 flex gap-2">
+        <button type="button" onClick={onCancel} className="btn btn-line min-h-12 px-5 text-xs">
+          Annulla
+        </button>
+        <button type="button" onClick={submit} disabled={busy} className="btn btn-gold min-h-12 flex-1 px-6 text-xs disabled:opacity-60">
+          {busy ? "Salvo…" : e.enabled ? "Salva e pubblica" : "Salva"}
+        </button>
+      </div>
+    </Card>
   );
 }

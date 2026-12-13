@@ -13,7 +13,8 @@ import type { Booking, Settings, WhatsappMessage } from "@/lib/types";
 import { WA_KIND_LABEL, WA_STATUS_LABEL, whatsappText } from "@/lib/messages";
 import { IconCalendar, IconChevron, IconNote, IconPhone, IconPlus, IconUsers, IconWhatsapp } from "../Icons";
 import { GuestChange } from "./GuestChange";
-import { BirthdayChip, BirthdayLine, PromoChip, PromoLine } from "./PromoLine";
+import { eventById } from "@/lib/event-booking";
+import { BirthdayChip, BirthdayLine, EventChip, EventLine, PromoChip, PromoLine } from "./PromoLine";
 import { PhoneBookingModal } from "./PhoneBookingModal";
 import { RequestCard } from "./RequestCard";
 import { STATUS } from "./status";
@@ -21,6 +22,8 @@ import { useToast } from "./ui";
 
 export type DayChip = { date: string; covers: number; pending: number };
 export type Row = Booking & { history: string; visits: number; ago: string; wa: WhatsappMessage[] };
+/** A normal booking that falls on an evening and service reserved to an event menu: the staff handles it by hand. */
+export type MenuOnlyBooking = { id: string; date: string; time: string; people: number; name: string; status: Booking["status"]; event: string };
 
 const sectionLabel = "text-[0.7rem] font-bold uppercase tracking-[0.22em]";
 const dayHref = (d: string, today: string) => (d === today ? ADMIN_PATH : `${ADMIN_PATH}?date=${d}`);
@@ -35,6 +38,7 @@ export function BookingsBoard({
   initialService,
   statusLine,
   waAuto,
+  menuOnly,
 }: {
   settings: Settings;
   today: string;
@@ -46,6 +50,8 @@ export function BookingsBoard({
   statusLine: string | null;
   /** WhatsApp messages go out on their own (YCloud connected and switch on) */
   waAuto: boolean;
+  /** normal bookings already there on "only event" evenings (from today on) */
+  menuOnly: MenuOnlyBooking[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -97,6 +103,8 @@ export function BookingsBoard({
       </div>
 
       <DayStrip days={days} today={today} date={date} />
+
+      {menuOnly.length > 0 && <MenuOnlyList list={menuOnly} today={today} />}
 
       <Capacity rows={rows} service={current} settings={settings} />
 
@@ -201,6 +209,40 @@ function DayStrip({ days, today, date }: { days: DayChip[]; today: string; date:
         </label>
       </div>
     </section>
+  );
+}
+
+/* ---------- normal bookings on "only event" evenings ------------------- */
+
+/**
+ * The bookings that were already there when an evening became "only the event menu" (or that came in by phone):
+ * nothing is cancelled or sent on its own, the staff decides one by one.
+ */
+function MenuOnlyList({ list, today }: { list: MenuOnlyBooking[]; today: string }) {
+  return (
+    <details className="mt-5 rounded-2xl border border-ember/40 bg-ember/[0.07]">
+      <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-4 py-2 font-semibold">
+        <span className="h-2 w-2 shrink-0 rounded-full bg-ember" aria-hidden />
+        <span className="min-w-0 flex-1">Tavoli normali in serate solo menù · {list.length}</span>
+        <IconChevron dir="down" className="h-5 w-5 shrink-0 text-cream/50" />
+      </summary>
+      <div className="px-4 pb-4">
+        <p className="text-sm text-cream/70">Prenotazioni arrivate prima del flag «Solo menu evento»: restano valide, non parte nessun messaggio. Contattali tu.</p>
+        <ul className="mt-2 divide-y divide-white/[0.07]">
+          {list.map((b) => (
+            <li key={b.id}>
+              <Link href={dayHref(b.date, today)} scroll={false} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
+                <span className="font-semibold">{capitalize(dateParts(b.date).wd)} {dateParts(b.date).day} {dateParts(b.date).month}</span>
+                <span className="text-cream/70">
+                  {serviceLabel(b.time)} · ore {b.time} · {b.name} · {b.people} {b.people === 1 ? "persona" : "persone"}
+                </span>
+                <span className="text-xs text-gold-light">{b.status === "pending" ? "da confermare · " : ""}{b.event}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </details>
   );
 }
 
@@ -349,6 +391,7 @@ function TimelineRow({ b, showTime, settings, waAuto }: { b: Row; showTime: bool
               <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.cls}`}>{st.label}</span>
               {b.visits > 0 && <span className="text-xs font-semibold text-gold-light">{b.visits + 1}ª visita</span>}
               {b.source === "admin" && <span className="text-xs text-cream/50">telefonica</span>}
+              {b.event_id && <EventChip title={eventById(settings.events, b.event_id)?.title || "Evento"} />}
               {b.promotion && <PromoChip p={b.promotion} />}
               {b.birthday_offer && <BirthdayChip />}
               {waFailed && <span className="rounded-full bg-ember/20 px-2.5 py-0.5 text-xs font-semibold text-ember">WhatsApp non inviato</span>}
@@ -371,6 +414,7 @@ function TimelineRow({ b, showTime, settings, waAuto }: { b: Row; showTime: bool
 
         {open && (
           <div className="space-y-3 border-t border-white/[0.06] px-3 pb-3 pt-3 text-sm">
+            {b.event_id && <EventLine title={eventById(settings.events, b.event_id)?.title || "Evento"} />}
             {b.promotion && <PromoLine p={b.promotion} />}
             {b.birthday_offer && <BirthdayLine offer={b.birthday_offer} />}
             <p className="text-cream/70">{b.history}</p>

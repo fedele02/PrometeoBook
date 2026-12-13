@@ -1,10 +1,7 @@
-import { repo } from "@/lib/data";
-import { romeNow } from "@/lib/time";
-import { EventManager } from "@/components/admin/EventManager";
+import { redirect } from "next/navigation";
+import { ADMIN_PATH } from "@/lib/pwa";
 
-export const metadata = { title: "Evento in evidenza" };
-
-export default async function EventPage() {
-  const settings = await repo().getSettings();
-  return <EventManager initial={settings.event} today={romeNow().date} />;
+/** The old single-event page: bookmarks and the installed app still point here. */
+export default function OldEventPage() {
+  redirect(`${ADMIN_PATH}/locale/eventi`);
 }

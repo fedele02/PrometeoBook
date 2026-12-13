@@ -1,55 +1,34 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { eventAlt, isEventLive } from "@/lib/event";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { eventAlt, isEventLive, liveEvents } from "@/lib/event";
 import { romeNow } from "@/lib/time";
 import type { EventSettings } from "@/lib/types";
 import { IconClose, IconZoom, IconZoomOut } from "../Icons";
+import { EVENT_TEXT, type EventLang } from "./eventText";
 
-export type EventLang = "it" | "en";
-
-/** Window event that opens the poster popup again (sent by the bar at the top of the site). */
-export const OPEN_EVENT = "prometeo:open-event";
-export const openEventPoster = () => dispatchEvent(new Event(OPEN_EVENT));
-
-export const EVENT_TEXT = {
-  it: {
-    label: "Evento",
-    enlarge: "Ingrandisci",
-    tapToEnlarge: "Tocca per ingrandire",
-    open: "Ingrandisci la locandina",
-    close: "Chiudi",
-    book: "Prenota un tavolo",
-    howTo: "Pizzica con due dita o tocca due volte per ingrandire",
-    zoomIn: "Ingrandisci",
-    zoomOut: "Riduci",
-    posterFor: "Locandina",
-    seePoster: "Guarda la locandina",
-  },
-  en: {
-    label: "Event",
-    enlarge: "Enlarge",
-    tapToEnlarge: "Tap to enlarge",
-    open: "Enlarge the poster",
-    close: "Close",
-    book: "Book a table",
-    howTo: "Pinch with two fingers or double-tap to zoom",
-    zoomIn: "Zoom in",
-    zoomOut: "Zoom out",
-    posterFor: "Poster",
-    seePoster: "See the poster",
-  },
-} as const;
+export { EVENT_TEXT, type EventLang };
 
 /**
  * Pages are cached, so whether the event is on today is decided here, in the browser,
  * with the date in Rome. Until then (and on the server) it is "not shown".
  */
 const noSubscribe = () => () => {};
+/** Today in Rome, read in the browser ("" on the server and while hydrating). */
+export function useRomeToday() {
+  return useSyncExternalStore(noSubscribe, () => romeNow().date, () => "");
+}
+
 export function useEventLive(event: EventSettings) {
-  const today = useSyncExternalStore(noSubscribe, () => romeNow().date, () => "");
+  const today = useRomeToday();
   return today !== "" && isEventLive(event, today);
+}
+
+/** The events visible today, nearest evening first ([] on the server and while hydrating). */
+export function useLiveEvents(events: EventSettings[]) {
+  const today = useRomeToday();
+  return useMemo(() => (today ? liveEvents(events, today) : []), [events, today]);
 }
 
 /** Locks the page behind a dialog, closes it with Escape and gives focus back at the end (unless the caller moves it itself). */

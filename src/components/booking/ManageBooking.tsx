@@ -10,7 +10,7 @@ import { capitalize, formatDateLong, romeNow } from "@/lib/time";
 import type { AppliedPromotion, BookingStatus, Settings } from "@/lib/types";
 import { onlineStatus } from "@/lib/customers";
 import { percentLabel, promotionFor } from "@/lib/promotions";
-import { IconCalendar, IconClock, IconGift, IconPhone, IconTag, IconUser, IconUsers, IconWhatsapp } from "../Icons";
+import { IconCalendar, IconClock, IconGift, IconPhone, IconSparkle, IconTag, IconUser, IconUsers, IconWhatsapp } from "../Icons";
 import { Calendar } from "./Calendar";
 import { Choice, ErrorBox, MorePeople, PromoNote, Slots, Title } from "./parts";
 
@@ -26,6 +26,8 @@ type GuestBooking = {
   promotion: AppliedPromotion | null;
   /** booked with the birthday link: the offer */
   birthdayOffer: string | null;
+  /** booked for an event: its title (an event booking is not changed online, only cancelled) */
+  eventTitle: string | null;
 };
 
 const STATUS: Record<BookingStatus, { label: string; dot: string }> = {
@@ -65,6 +67,7 @@ export function ManageBooking({
 
   const st = STATUS[booking.status];
   const rows = [
+    ...(booking.eventTitle ? [{ icon: IconSparkle, label: "Evento", value: booking.eventTitle }] : []),
     { icon: IconCalendar, label: "Giorno", value: capitalize(formatDateLong(booking.date)) },
     { icon: IconClock, label: "Ora", value: booking.time },
     { icon: IconUsers, label: "Persone", value: guests(booking.people) },
@@ -169,9 +172,13 @@ export function ManageBooking({
 
       {active && canManage && mode === "view" && (
         <div className="mt-6 flex flex-col gap-3">
-          <button type="button" onClick={() => setMode("edit")} className="btn btn-dark w-full">
-            Modifica la prenotazione
-          </button>
+          {booking.eventTitle ? (
+            <p className="text-ink/70">Per modificare la prenotazione di un evento chiamaci.</p>
+          ) : (
+            <button type="button" onClick={() => setMode("edit")} className="btn btn-dark w-full">
+              Modifica la prenotazione
+            </button>
+          )}
           <button type="button" onClick={() => setMode("cancel")} className="btn btn-line w-full">
             Annulla la prenotazione
           </button>

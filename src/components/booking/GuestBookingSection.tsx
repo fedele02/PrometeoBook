@@ -1,5 +1,6 @@
 import { birthdayDatesFor } from "@/lib/birthday-booking";
 import { guestCanManage } from "@/lib/customers";
+import { eventById } from "@/lib/event-booking";
 import type { Booking, Settings } from "@/lib/types";
 import { ManageBooking } from "./ManageBooking";
 
@@ -28,6 +29,8 @@ export async function GuestBookingSection({ booking, settings }: { booking: Book
               status: booking.status,
               promotion: booking.promotion ?? null,
               birthdayOffer: booking.birthday_offer ?? null,
+              // an event booking that was removed from Gestione keeps a generic "Evento"
+              eventTitle: booking.event_id ? eventById(settings.events, booking.event_id)?.title || "Evento" : null,
             }}
             onlyDates={onlyDates}
             canManage={guestCanManage(booking, settings)}

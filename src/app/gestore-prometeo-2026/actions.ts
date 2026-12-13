@@ -12,7 +12,7 @@ import { announce, pendingCount } from "@/lib/events";
 import { DEFAULT_PREFS, DEVICE_COOKIE, pushToDevices } from "@/lib/push";
 import { promotionFor } from "@/lib/promotions";
 import { ADMIN_PATH } from "@/lib/pwa";
-import { adminBookingSchema, birthdaySchema, categorySchema, categoryTextSchema, dishSchema, dishTextSchema, eventSchema, firstError, settingsSchema } from "@/lib/schemas";
+import { adminBookingSchema, birthdaySchema, categorySchema, categoryTextSchema, dishSchema, dishTextSchema, eventSchema, eventsSchema, firstError, settingsSchema } from "@/lib/schemas";
 import type { DeclineMessage } from "@/lib/messages";
 import type { BirthdaySettings, Category, Dish, EventSettings, NotifyPrefs, Promotion, PushDevice, Settings, WhatsappKind } from "@/lib/types";
 import { sendBookingWhatsapp, type WhatsappOutcome } from "@/lib/whatsapp";
@@ -193,7 +193,7 @@ export async function saveSettingsAction(input: Settings): Promise<ActionResult>
     const r = repo();
     // promotions and birthdays are edited on their own page: never overwrite them from here
     const current = await r.getSettings();
-    await r.saveSettings({ ...s, promotions: current.promotions, birthday: current.birthday, event: current.event });
+    await r.saveSettings({ ...s, promotions: current.promotions, birthday: current.birthday, events: current.events });
     publish();
   });
 }
@@ -211,17 +211,25 @@ export async function savePromotionsAction(input: { promotions: Promotion[]; bir
   });
 }
 
-/** Gestione → Evento: the poster and the days it is shown, nothing else of the settings. */
-export async function saveEventAction(input: EventSettings): Promise<ActionResult> {
+/** Gestione → Eventi: the whole list of events (posters, evenings, service), nothing else of the settings. */
+export async function saveEventsAction(input: EventSettings[]): Promise<ActionResult> {
   await requireAdmin();
-  const p = eventSchema.safeParse(input);
+  // one by one, so the error says which event it is about
+  for (const e of Array.isArray(input) ? input : []) {
+    const one = eventSchema.safeParse(e);
+    if (!one.success) return { ok: false, error: `${(e as EventSettings).title || "Evento senza titolo"}: ${firstError(one.error)}` };
+  }
+  const p = eventsSchema.safeParse(input);
   if (!p.success) return { ok: false, error: firstError(p.error) };
+  const events = p.data.map((e) => ({ ...e, dates: [...new Set(e.dates)].sort() }));
   return guarded(async () => {
     const r = repo();
     const current = await r.getSettings();
-    // the old poster is deleted from storage once it is replaced or removed
-    if (current.event.image_url && current.event.image_url !== p.data.image_url) await r.deleteImage(current.event.image_url);
-    await r.saveSettings({ ...current, event: p.data });
+    // the poster of a deleted event, or an old one that was replaced, is deleted from storage
+    // (a duplicated event shares the picture: it stays while any event uses it)
+    const used = new Set(events.map((e) => e.image_url));
+    for (const old of current.events) if (old.image_url && !used.has(old.image_url)) await r.deleteImage(old.image_url);
+    await r.saveSettings({ ...current, events });
     publish();
   });
 }

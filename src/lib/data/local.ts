@@ -2,12 +2,13 @@ import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { isOnlyEventSlot, slotOf, withEvents } from "../event";
 import { seedCategories, seedDishes, seedSettings } from "../seed";
 import { isActive, phoneKey } from "../customers";
 import { serviceLabel } from "../time";
 import { newShortCode, SHORT_CODE_ALPHABET, SHORT_CODE_LENGTH } from "../short-code";
 import type { BirthdayContact, Booking, Category, Dish, ErrorLog, PushDevice, Settings, WhatsappMessage } from "../types";
-import { SlotFullError, type Repo } from "./repo";
+import { OnlyEventError, SlotFullError, type Repo } from "./repo";
 
 type Db = { settings: Settings; categories: Category[]; dishes: Dish[]; bookings: Booking[]; devices: PushDevice[]; whatsapp: WhatsappMessage[]; errors: ErrorLog[]; birthdays: BirthdayContact[] };
 
@@ -31,7 +32,7 @@ async function read(): Promise<Db> {
   try {
     const db = JSON.parse(await fs.readFile(DB_FILE, "utf8")) as Db;
     // settings added in later versions get their defaults
-    db.settings = { ...seedSettings, ...db.settings, booking: { ...seedSettings.booking, ...db.settings.booking }, birthday: { ...seedSettings.birthday, ...db.settings.birthday }, event: { ...seedSettings.event, ...db.settings.event } };
+    db.settings = withEvents({ ...seedSettings, ...db.settings, events: (db.settings as Partial<Settings>).events, booking: { ...seedSettings.booking, ...db.settings.booking }, birthday: { ...seedSettings.birthday, ...db.settings.birthday } }, seedSettings.events);
     db.devices ??= [];
     db.whatsapp ??= [];
     db.errors ??= [];
@@ -137,10 +138,18 @@ export const localRepo: Repo = {
       if (b.date === date && isActive(b) && b.id !== ignoreId) out[b.time] = (out[b.time] ?? 0) + b.people;
     return out;
   },
-  createBooking: (nb, maxCovers) =>
+  createBooking: (nb, maxCovers, eventMax) =>
     locked(async () => {
       const db = await read();
+      // same rules as the SQL function create_booking: "only event" evenings take no normal web bookings
+      if (!nb.event_id && nb.source === "web" && isOnlyEventSlot(db.settings.events, nb.date, slotOf(nb.time))) throw new OnlyEventError();
       if (maxCovers !== null && taken(db, nb.date, nb.time) + nb.people > maxCovers) throw new SlotFullError();
+      if (nb.event_id && eventMax && eventMax > 0) {
+        const held = db.bookings
+          .filter((b) => b.event_id === nb.event_id && b.date === nb.date && serviceLabel(b.time) === serviceLabel(nb.time) && isActive(b))
+          .reduce((n, b) => n + b.people, 0);
+        if (held + nb.people > eventMax) throw new SlotFullError(true);
+      }
       const booking: Booking = { ...nb, id: randomUUID(), created_at: new Date().toISOString(), manage_token: randomUUID(), short_code: newShortCode() };
       db.bookings.push(booking);
       await write(db);
