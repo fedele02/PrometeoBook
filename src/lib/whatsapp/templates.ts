@@ -118,6 +118,80 @@ export const TEMPLATES: Record<WhatsappKind, TemplateDef> = {
     example: [...IT_SAMPLE, ...EN_SAMPLE],
     button: { text: "Prenota · Book", path: "/prenota", withCode: false },
   },
+
+  // ---- events with a caparra (MESSAGGI_META.md, "Eventi con caparra") ----
+
+  // instead of "confirmed" when the caparra is paid: event, caparra, refund deadline
+  eventConfirmed: {
+    kind: "eventConfirmed",
+    name: "evento_confermato_bi_v1",
+    body: bilingual(
+      paragraphs(
+        "Gentile {{1}},",
+        "la Sua prenotazione per {{2}} è confermata.",
+        "Data: {{3}}\nOra: {{4}}\nPersone: {{5}}\nCaparra versata: {{6}}\nIndirizzo: {{7}}",
+        "La caparra non è un costo in più: viene detratta dal conto a fine pasto. Può disdire con il rimborso della caparra fino alle 23:59 di {{8}}; dopo, la caparra resta al ristorante. Per gestire la prenotazione utilizzi il pulsante qui sotto.",
+      ),
+      paragraphs(
+        "Dear {{9}},",
+        "Your booking for {{10}} is confirmed.",
+        "Date: {{11}}\nTime: {{12}}\nGuests: {{13}}\nDeposit paid: {{14}}\nAddress: {{15}}",
+        "The deposit is not an extra charge: it is deducted from your bill at the end of the meal. You can cancel with a refund of the deposit until 11:59 pm on {{16}}; after that, the deposit is kept by the restaurant. To manage your booking, please use the button below.",
+      ),
+    ),
+    example: [
+      "Mario Rossi", "Cenone di San Silvestro", "Giovedì 31 dicembre", "20:30", "2", "30 €", "Via Michele Torraca 10, Matera", "martedì 29 dicembre",
+      "Mario Rossi", "Cenone di San Silvestro", "Thursday 31 December", "20:30", "2", "€30", "Via Michele Torraca 10, Matera", "Tuesday 29 December",
+    ],
+    button: { text: "Gestisci · Manage", path: "/p/", withCode: true },
+  },
+  // the restaurant moved the evening: new date, reason, choose on the page (new date or refund)
+  eventMoved: {
+    kind: "eventMoved",
+    // {{7}}/{{16}}: "il rimborso della caparra di 30 €" or, without a caparra, "l'annullamento della prenotazione";
+    // {{9}}/{{18}}: what happens without a choice, as set in Gestione (stays, or refunded)
+    name: "evento_spostato_bi_v2",
+    body: bilingual(
+      paragraphs(
+        "Gentile {{1}},",
+        "la serata {{2}} del {{3}} è stata spostata a {{4}} alle ore {{5}}.\nMotivo: {{6}}",
+        "Con il pulsante qui sotto può scegliere se mantenere la prenotazione per la nuova data oppure ottenere {{7}}. Può scegliere fino a {{8}}; se non sceglie, {{9}}. Ci scusiamo per il disagio.",
+      ),
+      paragraphs(
+        "Dear {{10}},",
+        "The {{11}} evening on {{12}} has been moved to {{13}} at {{14}}.\nReason: {{15}}",
+        "Using the button below you can choose to keep your booking for the new date or get {{16}}. You can choose until {{17}}; if you do not choose, {{18}}. We apologise for the inconvenience.",
+      ),
+    ),
+    example: [
+      "Mario Rossi", "Cenone di San Silvestro", "giovedì 31 dicembre", "venerdì 1 gennaio", "20:30", "un guasto all'impianto elettrico", "il rimborso della caparra di 30 €", "martedì 30 dicembre alle 20:30", "la prenotazione resta valida per la nuova data",
+      "Mario Rossi", "Cenone di San Silvestro", "Thursday 31 December", "Friday 1 January", "20:30", "a fault in the electrical system", "a refund of your €30 deposit", "Tuesday 30 December at 20:30", "your booking remains valid for the new date",
+    ],
+    button: { text: "Scegli · Choose", path: "/p/", withCode: true },
+  },
+  // the restaurant cancelled the evening: reason, the caparra is refunded on its own
+  eventCancelled: {
+    kind: "eventCancelled",
+    // {{5}}/{{10}}: the refund of the caparra, or (an event without a caparra) that the booking is cancelled
+    name: "evento_annullato_bi_v2",
+    body: bilingual(
+      paragraphs(
+        "Gentile {{1}},",
+        "purtroppo la serata {{2}} del {{3}} è stata annullata.\nMotivo: {{4}}",
+        "{{5}} Ci scusiamo per il disagio e speriamo di accoglierLa presto.",
+      ),
+      paragraphs(
+        "Dear {{6}},",
+        "Unfortunately the {{7}} evening on {{8}} has been cancelled.\nReason: {{9}}",
+        "{{10}} We apologise for the inconvenience and hope to welcome you soon.",
+      ),
+    ),
+    example: [
+      "Mario Rossi", "Cenone di San Silvestro", "giovedì 31 dicembre", "un guasto all'impianto elettrico", "La caparra di 30 € Le viene rimborsata per intero sulla carta usata per pagare, senza che debba fare nulla: l'accredito richiede di solito 5–10 giorni lavorativi.",
+      "Mario Rossi", "Cenone di San Silvestro", "Thursday 31 December", "a fault in the electrical system", "Your €30 deposit is being refunded in full to the card you paid with, with nothing for you to do: it usually takes 5–10 business days.",
+    ],
+    button: { text: "Dettagli · Details", path: "/p/", withCode: true },
+  },
 };
 
 /**

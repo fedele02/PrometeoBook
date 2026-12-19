@@ -10,6 +10,9 @@ import { birthdayStatus, coversByService, guestCanManage, holdsSeats, onlineStat
 import { DEPOSIT_MAX_PEOPLE, depositAmounts, needsDeposit, refundUntil } from "@/lib/deposit";
 import { cancelWithDeposit, expireUnpaid, isStripeEnabled, resumeCheckout, startCheckout, syncPayment } from "@/lib/payments";
 import { SITE_URL } from "@/lib/site";
+import { chooseEventChange } from "@/lib/event-change";
+import { CONSENT_TEXT, TERMS_VERSION } from "@/lib/legal/booking-terms";
+import { logConsent } from "@/lib/legal/consents";
 import { repo } from "@/lib/data";
 import { OnlyEventError, SlotFullError } from "@/lib/data/repo";
 import { eventServices, eventsOnDate, slotOf, type EventSlot } from "@/lib/event";
@@ -133,6 +136,10 @@ const bookingSchema = z.object({
     .refine((v) => v === "" || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v), "Controlla l'indirizzo email"),
   /** the conditions of the caparra were accepted (event with a caparra only) */
   depositTerms: z.boolean().default(false),
+  /** specific approval of the clauses (artt. 1341–1342 c.c.), second box of an event with a caparra */
+  specificApproval: z.boolean().default(false),
+  /** the guest confirmed the phone number in the popup before paying (it is not verified) */
+  phoneConfirmed: z.boolean().default(false),
   notes: z.string().trim().max(500).default(""),
   privacy: z.literal(true, { error: "Serve il consenso per gestire la prenotazione" }),
   // optional, only with its own consent: "MM-DD" (day and month, never the year)
@@ -212,7 +219,9 @@ export async function submitBooking(input: BookingInput): Promise<BookingResult>
   if (deposit) {
     if (!isStripeEnabled()) return { ok: false, error: "La prenotazione online di questo evento non è disponibile: chiamaci per prenotare." };
     if (!b.email) return { ok: false, error: "Scrivi la tua email: lì ti arriva la ricevuta della caparra.", field: "email" };
-    if (!b.depositTerms) return { ok: false, error: "Per continuare accetta le condizioni della caparra.", field: "depositTerms" };
+    if (!b.depositTerms) return { ok: false, error: "Per continuare accetta le condizioni di prenotazione.", field: "depositTerms" };
+    if (!b.specificApproval) return { ok: false, error: "Per continuare approva le clausole indicate nella seconda casella.", field: "specificApproval" };
+    if (!b.phoneConfirmed) return { ok: false, error: "Conferma il numero di telefono per continuare.", field: "phone" };
     if (b.people > DEPOSIT_MAX_PEOPLE) return { ok: false, error: `Per gruppi di più di ${DEPOSIT_MAX_PEOPLE} persone chiamaci: prenotiamo noi per te.` };
   }
 
@@ -260,7 +269,16 @@ export async function submitBooking(input: BookingInput): Promise<BookingResult>
     if (deposit) {
       // nobody is told anything until Stripe says it is paid (webhook or the guest's return)
       try {
-        const checkoutUrl = await startCheckout(booking, s, await siteOrigin());
+        // the acceptance log: what the guest accepted, with the exact terms (version and hash), IP and browser
+        const amount = booking.payment?.deposit_cents ?? null;
+        await Promise.all([
+          // the boxes show Italian with English below: both versions of the terms are recorded
+          logConsent(booking.id, "terms", `[it] ${CONSENT_TEXT.it.terms}\n${CONSENT_TEXT.it.withdrawal}`, { terms: { lang: "it", settings: s }, amountCents: amount, required: true }),
+          logConsent(booking.id, "terms", `[en] ${CONSENT_TEXT.en.terms}\n${CONSENT_TEXT.en.withdrawal}`, { terms: { lang: "en", settings: s }, amountCents: amount, required: true }),
+          logConsent(booking.id, "specific_approval", `[it] ${CONSENT_TEXT.it.specific}\n[en] ${CONSENT_TEXT.en.specific}`, { terms: { lang: "it", settings: s }, amountCents: amount, required: true }),
+          logConsent(booking.id, "phone_confirmed", `Numero confermato dal cliente prima del pagamento: ${booking.phone}`),
+        ]);
+        const checkoutUrl = await startCheckout(booking, s, await siteOrigin(), await guestLang());
         if (b.birthdayConsent && s.birthday.enabled) after(() => saveBirthdayConsent(b));
         return { ok: true, token: booking.manage_token, status: "pending", promotion: null, checkoutUrl };
       } catch (e) {
@@ -463,6 +481,8 @@ export async function cancelMyBooking(token: string): Promise<GuestResult> {
     if ((await r.getBooking(b.id))?.status !== "confirmed") return { ok: true };
     return cancelMyBooking(token); // paid at the last moment: cancelled as a paid booking
   }
+  // the restaurant moved the evening and the guest hasn't chosen yet: cancelling means the full refund (terms 11.3)
+  if (b.event_change?.type === "moved" && b.event_change.choice === "pending") return chooseMovedEvening(token, "refund");
   if (!guestCanManage(b, s)) return { ok: false, error: TOO_LATE };
   if (b.payment) {
     // refunded until the deadline, kept by the restaurant after it
@@ -488,6 +508,7 @@ function newPayment(e: EventSettings, people: number, date: string): BookingPaym
     percent,
     deposit_cents,
     refund_until: refundUntil(e, date),
+    terms_version: TERMS_VERSION,
     terms_at: new Date().toISOString(),
     session_id: "",
     payment_intent: null,
@@ -524,6 +545,24 @@ async function siteOrigin() {
   const ours = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL].filter(Boolean);
   if (ours.includes(host)) return `https://${host}`;
   return SITE_URL;
+}
+
+/** The guest's language from the browser: English for anything that is not Italian. */
+async function guestLang(): Promise<"it" | "en"> {
+  const first = (await headers()).get("accept-language")?.split(",")[0]?.trim().slice(0, 2).toLowerCase();
+  return !first || first === "it" ? "it" : "en";
+}
+
+/** The guest's answer to an evening moved by the restaurant: keep the new date, or a full refund. */
+export async function chooseMovedEvening(token: string, choice: "accept" | "refund"): Promise<GuestResult> {
+  if (choice !== "accept" && choice !== "refund") return { ok: false, error: "Scelta non valida." };
+  try {
+    const res = await chooseEventChange(token, choice);
+    return res.ok ? { ok: true } : { ok: false, error: res.error };
+  } catch (e) {
+    await logError("Scelta sulla serata spostata non salvata", e);
+    return { ok: false, error: "Si è verificato un problema. Riprova o chiamaci." };
+  }
 }
 
 export type PaymentResume = { ok: true; url: string } | { ok: false; error: string };

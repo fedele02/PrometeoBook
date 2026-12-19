@@ -31,6 +31,9 @@ export const seedSettings: Settings = {
   city: "75100 Matera",
   mapsUrl: "https://maps.google.com/?q=Prometeo+Fine+Dining+Via+Michele+Torraca+10+Matera",
   vatNumber: "03471940738",
+  // to be given by the restaurant (visura camerale): nothing invented
+  legalName: "",
+  rea: "",
   phone: "+39 391 352 9286",
   phone2: "+39 333 744 7469",
   whatsapp: "",
@@ -103,6 +106,8 @@ export const seedSettings: Settings = {
   // set up by the restaurant in Gestione → Promozioni: no discount or offer is invented here
   promotions: [],
   birthday: { enabled: false, daysBefore: 7, windowDays: 2, offerIt: "", offerEn: "" },
+  // a moved evening: without an answer the booking stays on the new date (booking terms 11.4), 48 h to choose
+  eventChange: { forceMajeure: "stay", restaurant: "stay", deadlineHours: 48 },
   // the poster given by the restaurant (WhatsApp image of 2026-11-12), shown from 12 to 19 November:
   // it goes off at 00:00 of the 20th, the evening of the dinner. Until Gestione → Eventi is saved
   // for the first time this is what the site uses; then the restaurant's own settings take over.

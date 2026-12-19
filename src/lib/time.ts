@@ -53,6 +53,31 @@ export const formatDateLong = (d: string) => fLong.format(asDate(d));
 const fLongEn = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 /** "Saturday 11 October" (for the messages to guests, which are in Italian and English) */
 export const formatDateLongEn = (d: string) => fLongEn.format(asDate(d));
+
+const fRomeDay = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+const fRomeTime = new Intl.DateTimeFormat("it-IT", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+/** "martedì 29 dicembre alle 20:30" / "Tuesday 29 December at 20:30": an instant, in Rome time. */
+export function formatMoment(iso: string, lang: "it" | "en" = "it") {
+  const d = new Date(iso);
+  const day = fRomeDay.format(d);
+  const time = fRomeTime.format(d);
+  return lang === "it" ? `${formatDateLong(day)} alle ${time}` : `${formatDateLongEn(day)} at ${time}`;
+}
+
+/** The instant of a Rome date and time ("YYYY-MM-DD", "HH:MM"), daylight saving included. */
+export function romeInstant(date: string, time: string): Date {
+  const [y, m, d] = date.split("-").map(Number);
+  const [hh, mm] = time.split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  // Rome's offset at that moment: the same instant read in Rome, minus UTC
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(new Date(guess))
+      .map((p) => [p.type, p.value]),
+  );
+  const asRome = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+  return new Date(guess - (asRome - guess));
+}
 /** { wd: "sab", day: 11, month: "ott" } */
 export const dateParts = (d: string) => ({
   wd: fShortWd.format(asDate(d)).replace(".", ""),

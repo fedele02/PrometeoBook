@@ -86,7 +86,9 @@ create table if not exists public.bookings (
   -- booked for an event (settings.data->'events'[].id); null = normal table
   event_id    text,
   -- caparra confirmatoria of an event booking, paid with Stripe (BookingPayment in src/lib/types.ts)
-  payment     jsonb
+  payment     jsonb,
+  -- the restaurant moved or cancelled the evening (EventChange in src/lib/types.ts)
+  event_change jsonb
 );
 create index if not exists bookings_date_idx on public.bookings (date, time);
 create index if not exists bookings_phone_idx on public.bookings (phone, created_at);
@@ -110,7 +112,7 @@ create table if not exists public.push_devices (
 create table if not exists public.whatsapp_messages (
   id          uuid primary key,
   booking_id  uuid not null references public.bookings(id) on delete cascade,
-  kind        text not null check (kind in ('requested','confirmed','declined','cancelled')),
+  kind        text not null check (kind in ('requested','confirmed','declined','cancelled','eventConfirmed','eventMoved','eventCancelled')),
   provider_id text,
   status      text not null default 'accepted' check (status in ('accepted','sent','delivered','read','failed')),
   error       text,
@@ -156,6 +158,62 @@ create table if not exists public.admins (
   user_id uuid primary key references auth.users(id) on delete cascade,
   created_at timestamptz not null default now()
 );
+
+-- Acceptance log: what the guest accepted or chose, and the messages we sent them, as evidence.
+-- APPEND ONLY (triggers below): never changed or deleted.
+create table if not exists public.booking_consents (
+  id           uuid primary key default gen_random_uuid(),
+  -- no foreign key on purpose: the evidence stays even if a booking is ever deleted
+  booking_id   uuid not null,
+  kind         text not null check (kind in ('terms','specific_approval','phone_confirmed','move_accepted','move_refund','move_default','message')),
+  created_at   timestamptz not null default now(),
+  terms_version text,
+  text_hash    text,
+  text         text not null check (char_length(text) <= 4000),
+  ip           text check (char_length(ip) <= 100),
+  user_agent   text check (char_length(user_agent) <= 400),
+  amount_cents int
+);
+create index if not exists booking_consents_booking_idx on public.booking_consents (booking_id, created_at);
+alter table public.booking_consents enable row level security;
+-- no policies: only the server (secret key) can insert and read
+
+create or replace function public.booking_consents_append_only()
+returns trigger
+language plpgsql
+as $$
+begin
+  raise exception 'APPEND_ONLY: booking_consents can only grow';
+end $$;
+
+drop trigger if exists booking_consents_no_change on public.booking_consents;
+create trigger booking_consents_no_change
+  before update or delete on public.booking_consents
+  for each row execute function public.booking_consents_append_only();
+
+drop trigger if exists booking_consents_no_truncate on public.booking_consents;
+create trigger booking_consents_no_truncate
+  before truncate on public.booking_consents
+  for each statement execute function public.booking_consents_append_only();
+
+-- The exact text of each version of the booking terms, once per SHA-256 (booking_consents.text_hash):
+-- the text a guest accepted can always be shown, even after the terms or the settings changed. APPEND ONLY.
+create table if not exists public.terms_snapshots (
+  hash        text primary key,
+  version     text not null,
+  lang        text not null,
+  text        text not null,
+  created_at  timestamptz not null default now()
+);
+alter table public.terms_snapshots enable row level security;
+drop trigger if exists terms_snapshots_no_change on public.terms_snapshots;
+create trigger terms_snapshots_no_change
+  before update or delete on public.terms_snapshots
+  for each row execute function public.booking_consents_append_only();
+drop trigger if exists terms_snapshots_no_truncate on public.terms_snapshots;
+create trigger terms_snapshots_no_truncate
+  before truncate on public.terms_snapshots
+  for each statement execute function public.booking_consents_append_only();
 
 -- ---------- row level security ---------------------------------------
 -- The website reads/writes through server code using the secret key.

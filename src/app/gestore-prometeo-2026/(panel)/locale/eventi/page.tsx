@@ -1,16 +1,18 @@
+import { requireAdmin } from "@/lib/auth";
 import { isActive } from "@/lib/customers";
 import { repo } from "@/lib/data";
 import { isStripeEnabled } from "@/lib/payments";
 import { romeNow } from "@/lib/time";
-import { isWhatsappAuto } from "@/lib/whatsapp";
 import { isAbandoned, restCents } from "@/components/admin/DepositLine";
-import type { EveningStats } from "@/components/admin/EventCancel";
+import type { EveningStats } from "@/components/admin/EveningChange";
 import { EventManager } from "@/components/admin/EventManager";
 import { listBookingsSwept } from "@/app/gestore-prometeo-2026/bookings";
 
 export const metadata = { title: "Eventi" };
 
 export default async function EventsPage() {
+  // every page checks the login itself: a layout is not guaranteed to run with the page
+  await requireAdmin();
   const settings = await repo().getSettings();
   const today = romeNow().date;
 
@@ -37,6 +39,6 @@ export default async function EventsPage() {
   }
 
   return (
-    <EventManager initial={settings.events} settings={settings} today={today} stripe={isStripeEnabled()} waAuto={isWhatsappAuto(settings)} stats={stats} />
+    <EventManager initial={settings.events} settings={settings} today={today} stripe={isStripeEnabled()} stats={stats} />
   );
 }

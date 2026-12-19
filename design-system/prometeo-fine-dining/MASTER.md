@@ -103,6 +103,18 @@ Body text never below 16 px on mobile; line length ≤ 70 characters.
   - **Paid cancel.** The choice opens in place with two option cards, “Annulla e rimborsa la caparra (X €)” and “Annulla e trattieni la caparra”. The card the rules suggest gets a `gold/60` border on `gold/10`. A second step follows with “Sì, annulla e …” in `ember`.
   - **Event form.** A “Caparra online” block after price and seats: two number fields bottom-aligned in two columns, a live “Esempio:” callout on `gold/10`, and `ember/15` warnings when there is no price or Stripe is off.
   - **Event card.** A 2×2 grid of stat tiles: Pagate · Coperti · Caparre incassate · Da incassare in sala. Below it, the `ember` text button “Annulla la serata e rimborsa tutte le caparre”. It opens a `Modal` with the choice of evening, a summary, a required “Ho capito” box and an `ember` confirm button.
+- **Booking terms and the phone check (site)**
+  - **Terms pages** (`/condizioni-prenotazione`, `/en/booking-terms`, `TermsNotice.tsx`): same reading column as the privacy page, with version and "in vigore dal", the IT · EN switch and a `btn-line` "Stampa".
+  - **Wizard, caparra events**: two consent boxes, terms with link and specific approval, then the privacy box. Under the caparra summary, the withdrawal line.
+  - **Phone popup** (`PhoneConfirmDialog`): same frame as the phone error popup (portal on `document.body`, so it covers the header and gold bar). It has a 4 px `gold-deep` top rule and shows the number large (1.6rem). The primary is a `btn-dark` "Sì, è corretto · Vai al pagamento"; the secondary `btn-line` "Modifica" returns focus to the phone field. English lines are smaller under each Italian one.
+  - **Guest page**: the refund-deadline banner is `ok` before the deadline, `gold` on the last day and `ember` after it. The moved-evening card has a `gold-deep` border with a dark "Accetto la nuova data" and a line "Preferisco il rimborso", which confirms in place; English is in `<details>`. A small "Condizioni accettate il … · versione …" line links to the terms.
+- **Participants and moving an evening (staff app)**
+  - **`/locale/eventi/[id]`**: one section per evening, with 2×2 stat tiles (prenotazioni, coperti, caparre incassate, posti liberi) and booking cards that expand to show contacts, caparra, WhatsApp log and the read-only "Registro delle accettazioni" (mono, scrolling). At the bottom, a box "Sulla serata intera" with gold "Sposta la serata" and ember "Annulla la serata". "Stampa elenco" prints a black-on-white table.
+  - **Wizard** (`EveningChange.tsx`, Modal): "Passo N di 3" with a 3-segment gold progress bar.
+    1. Sposta / Annulla as radio cards.
+    2. Reason (Forza maggiore / Scelta del ristorante) as radio cards, the guest text with a 100-character counter, and a message preview on `chat`.
+    3. Summary in a gold (move) or ember (cancel) box, a required "Ho capito" box, then confirm.
+  - **Change chips** ("Spostata: …", "Annullata dal ristorante") sit beside the caparra chip.
 
 ## Staff app “Prometeo Gestione” (`/gestore-prometeo-2026`)
 

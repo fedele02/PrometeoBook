@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { agoLabel } from "@/lib/board";
 import { guestHistory, isActive } from "@/lib/customers";
 import { repo } from "@/lib/data";
@@ -10,6 +11,8 @@ export const metadata = { title: "Richieste" };
 
 /** Every request waiting for an answer, from today on, grouped by day. */
 export default async function RequestsPage() {
+  // every page checks the login itself: a layout is not guaranteed to run with the page
+  await requireAdmin();
   const today = romeNow().date;
   const [settings, all] = await Promise.all([repo().getSettings(), listBookingsSwept(addDays(today, -730), addDays(today, 400))]);
 

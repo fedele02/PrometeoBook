@@ -7,10 +7,10 @@ import { seedCategories, seedDishes, seedSettings } from "../seed";
 import { holdsSeats, phoneKey } from "../customers";
 import { serviceLabel } from "../time";
 import { newShortCode, SHORT_CODE_ALPHABET, SHORT_CODE_LENGTH } from "../short-code";
-import type { BirthdayContact, Booking, Category, Dish, ErrorLog, PushDevice, Settings, WhatsappMessage } from "../types";
+import type { BirthdayContact, Booking, BookingConsent, Category, Dish, ErrorLog, PushDevice, Settings, WhatsappMessage } from "../types";
 import { OnlyEventError, SlotFullError, type Repo } from "./repo";
 
-type Db = { settings: Settings; categories: Category[]; dishes: Dish[]; bookings: Booking[]; devices: PushDevice[]; whatsapp: WhatsappMessage[]; errors: ErrorLog[]; birthdays: BirthdayContact[] };
+type Db = { settings: Settings; categories: Category[]; dishes: Dish[]; bookings: Booking[]; devices: PushDevice[]; whatsapp: WhatsappMessage[]; errors: ErrorLog[]; birthdays: BirthdayContact[]; consents: BookingConsent[]; terms: { hash: string; version: string; lang: string; text: string }[] };
 
 const codeFromToken = (token: string) => {
   const hex = token.replace(/-/g, "");
@@ -37,6 +37,8 @@ async function read(): Promise<Db> {
     db.whatsapp ??= [];
     db.errors ??= [];
     db.birthdays ??= [];
+    db.consents ??= [];
+    db.terms ??= [];
     // bookings saved before guests could manage them get their private link
     for (const c of db.categories) c.tr ??= {};
     for (const d of db.dishes) d.tr ??= {};
@@ -56,6 +58,8 @@ async function read(): Promise<Db> {
       whatsapp: [],
       errors: [],
       birthdays: [],
+      consents: [],
+      terms: [],
     };
   }
 }
@@ -189,6 +193,19 @@ export const localRepo: Repo = {
       await write(db);
       return b;
     }),
+  setEventChange: (id, change, move, expect) =>
+    locked(async () => {
+      const db = await read();
+      const b = db.bookings.find((x) => x.id === id);
+      if (!b) return null;
+      if (expect && (b.event_change?.at !== expect.at || b.event_change?.choice !== expect.choice)) return null;
+      Object.assign(b, { event_change: change }, move ?? {});
+      await write(db);
+      return b;
+    }),
+  addConsent: (c) => mutate((db) => void db.consents.push({ ...c, id: randomUUID(), created_at: new Date().toISOString() })),
+  addTermsSnapshot: (t) => mutate((db) => void (db.terms.some((x) => x.hash === t.hash) || db.terms.push(t))),
+  listConsents: async (bookingId) => (await read()).consents.filter((c) => c.booking_id === bookingId),
   deleteBooking: (id) => mutate((db) => void (db.bookings = db.bookings.filter((b) => b.id !== id))),
   async countBookingsByPhone(phone, sinceIso) {
     return (await read()).bookings.filter((b) => b.phone === phone && b.created_at >= sinceIso).length;

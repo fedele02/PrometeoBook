@@ -24,6 +24,8 @@ export const settingsSchema = z.object({
   city: text(120),
   mapsUrl: url,
   vatNumber: text(20),
+  legalName: text(120),
+  rea: text(40),
   phone: text(30),
   phone2: text(30),
   whatsapp: text(30),
@@ -50,6 +52,11 @@ export const settingsSchema = z.object({
   promotions: z.array(z.lazy(() => promotionSchema)).max(50),
   birthday: z.lazy(() => birthdaySchema),
   events: z.lazy(() => eventsSchema),
+  eventChange: z.object({
+    forceMajeure: z.enum(["stay", "refund"]),
+    restaurant: z.enum(["stay", "refund"]),
+    deadlineHours: z.number().int().min(1, "Da 1 a 168 ore").max(168, "Da 1 a 168 ore"),
+  }),
 });
 
 export const eventSchema = z
@@ -171,6 +178,8 @@ const FIELD_NAMES: Record<string, string> = {
   city: "Città",
   mapsUrl: "Link Google Maps",
   vatNumber: "Partita IVA",
+  legalName: "Ragione sociale",
+  rea: "Numero REA",
   instagram: "Instagram",
   facebook: "Facebook",
   tagline: "Motto",

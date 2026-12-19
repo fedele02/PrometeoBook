@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getPublicContent } from "@/lib/data";
 import { depositAmounts, money, needsDeposit } from "@/lib/deposit";
 import { eventPeriodLabel } from "@/lib/event";
+import { TERMS_PATH } from "@/lib/legal/booking-terms";
 import { isStripeEnabled } from "@/lib/payments";
 import { telHref } from "@/lib/site";
 import type { EventSettings } from "@/lib/types";
@@ -72,7 +73,7 @@ export async function EventPage({ slug, lang }: { slug: string; lang: EventLang 
               <div>
                 <dt className="label text-[0.68rem] text-gold">{t.price}</dt>
                 <dd className="mt-2 text-[1.05rem] text-cream">
-                  {price} {t.perPerson}
+                  {lang === "en" ? `${money(Math.round(event.price * 100), "en")} ${t.perPerson} · VAT included` : `${price} ${t.perPerson} · IVA inclusa`}
                 </dd>
               </div>
             )}
@@ -152,6 +153,11 @@ function DepositNote({ event, lang, phone }: { event: EventSettings; lang: Event
           </p>
         </>
       )}
+      <p className="mt-2">
+        <Link href={TERMS_PATH[lang]} className="text-gold underline underline-offset-4">
+          {lang === "en" ? "Booking terms" : "Condizioni di prenotazione"}
+        </Link>
+      </p>
       {phone && (
         <p className="mt-2 font-semibold text-cream">
           {lang === "en" ? "To book this event, call us: " : "Per prenotare questo evento chiamaci: "}

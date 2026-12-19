@@ -39,7 +39,7 @@ export function AdminNav({ email, pending, showErrors }: { email: string; pendin
   return (
     <>
       {/* desktop sidebar */}
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-white/5 bg-ink-2 p-5 md:flex">
+      <aside className="print:!hidden sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-white/5 bg-ink-2 p-5 md:flex">
         <Link href={ADMIN_PATH} className="flex items-center gap-3 px-2 py-3 text-gold">
           <Emblem className="h-9 w-auto" />
           <span>
@@ -119,7 +119,7 @@ export function AdminNav({ email, pending, showErrors }: { email: string; pendin
       </aside>
 
       {/* phone: top bar */}
-      <header className="sticky top-0 z-30 border-b border-white/5 bg-ink/90 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden">
+      <header className="print:!hidden sticky top-0 z-30 border-b border-white/5 bg-ink/90 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden">
         <div className="flex h-16 items-center justify-between pl-[max(1rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]">
           <Link href={ADMIN_PATH} className="flex items-center gap-2.5 text-gold" aria-label="Prenotazioni">
             <Emblem className="h-7 w-auto" />
@@ -151,7 +151,7 @@ export function AdminNav({ email, pending, showErrors }: { email: string; pendin
       {/* phone: bottom tabs */}
       <nav
         aria-label="Sezioni"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-ink-2 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden"
+        className="print:!hidden fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-ink-2 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden"
       >
         <div className="grid grid-cols-5">
           {ITEMS.map((it) => {

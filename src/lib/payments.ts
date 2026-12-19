@@ -8,6 +8,7 @@ import { announce } from "./events";
 import { logError } from "./errors";
 import { capitalize, formatDateLong, romeNow } from "./time";
 import type { Booking, BookingPayment, Settings } from "./types";
+import { sendGuestEmail } from "./guest-email";
 import { sendWhatsappOrAlert } from "./whatsapp";
 
 /*
@@ -36,7 +37,12 @@ const intentId = (pi: Stripe.Checkout.Session["payment_intent"]) => (typeof pi =
  * Opens the Stripe Checkout page for a booking waiting for its caparra and saves the session on it.
  * `origin`: the address of the site the guest is on (they come back there).
  */
-export async function startCheckout(b: Booking, s: Settings, origin: string): Promise<string> {
+/**
+ * Opens the Stripe Checkout page for a booking waiting for its caparra and saves the session on it.
+ * `origin`: the address of the site the guest is on (they come back there); `lang`: the guest's language,
+ * for the line under the pay button (Stripe's own page follows the browser).
+ */
+export async function startCheckout(b: Booking, s: Settings, origin: string, lang: "it" | "en" = "it"): Promise<string> {
   const p = b.payment;
   if (!p) throw new Error("Prenotazione senza caparra");
   const e = eventById(s.events, b.event_id);
@@ -72,7 +78,8 @@ export async function startCheckout(b: Booking, s: Settings, origin: string): Pr
       expires_at: Math.floor(Date.now() / 1000) + SESSION_SECONDS,
       locale: "auto",
       // the conditions again under the pay button, in both languages (the guest accepted them on the site)
-      custom_text: { submit: { message: `${it.lines[0]} ${it.lines[1]}\n\n${en.lines[0]} ${en.lines[1]}`.slice(0, 1200) } },
+      // the conditions again under the pay button, in the guest's language (all of them were accepted on the site)
+      custom_text: { submit: { message: (lang === "en" ? `${en.lines[0]} ${en.lines[1]} Terms accepted on the Prometeo website.` : `${it.lines[0]} ${it.lines[1]} Condizioni accettate sul sito di Prometeo.`).slice(0, 1200) } },
       success_url: `${origin}/prenotazione/${b.manage_token}?pagamento=ok`,
       cancel_url: `${origin}/prenotazione/${b.manage_token}?pagamento=annullato`,
     },
@@ -122,7 +129,8 @@ export async function confirmPaid(session: Stripe.Checkout.Session): Promise<Boo
   // paid after its seats were let go: confirmed anyway (the money is in), the staff must check the room
   if (b.payment.status === "expired") await logError("Caparra pagata dopo la scadenza: controllare i posti", undefined, { booking: b.id, date: b.date, time: b.time });
   const s = await r.getSettings();
-  await Promise.all([announce({ type: "autoConfirmed", booking: done }), sendWhatsappOrAlert("confirmed", done, s)]);
+  // an event with a caparra has its own confirmation (event, caparra, refund deadline), on WhatsApp and by e-mail
+  await Promise.all([announce({ type: "autoConfirmed", booking: done }), sendWhatsappOrAlert("eventConfirmed", done, s), sendGuestEmail("eventConfirmed", done, s)]);
   return done;
 }
 
@@ -187,7 +195,7 @@ export async function sweepUnpaid(bookings: Booking[]) {
 }
 
 /** Gives the whole caparra back on Stripe (once: the same refund is never made twice). */
-async function refund(b: Booking, reason: string) {
+async function refund(b: Booking, reason: string, attempt: string) {
   const pi = b.payment?.payment_intent;
   if (!pi) throw new Error("Pagamento Stripe non trovato su questa prenotazione");
   const intent = await stripe().paymentIntents.retrieve(pi, { expand: ["latest_charge"] });
@@ -195,7 +203,9 @@ async function refund(b: Booking, reason: string) {
   if (charge && typeof charge !== "string" && charge.amount_refunded >= charge.amount) return;
   await stripe().refunds.create(
     { payment_intent: pi, reason: "requested_by_customer", metadata: { booking_id: b.id, reason } },
-    { idempotencyKey: `refund-${b.id}` },
+    // one key per attempt (the time it was decided): a retry after a failure is a new request, while the
+    // database guard ("from paid") and the check on what Stripe already refunded keep it to one refund
+    { idempotencyKey: `refund-${b.id}-${attempt}` },
   );
 }
 
@@ -230,7 +240,7 @@ export async function cancelWithDeposit(b: Booking, by: "guest" | "staff", refun
   }
   if (giveBack) {
     try {
-      await refund(b, by === "guest" ? "disdetta del cliente entro il termine" : "rimborso dal ristorante");
+      await refund(b, by === "guest" ? "disdetta del cliente entro il termine" : "rimborso dal ristorante", payment.closed_at ?? "");
     } catch (e) {
       // back as it was: nothing changed for the guest
       await r.setBookingPayment(b.id, p, b.status, "refunded").catch(() => undefined);

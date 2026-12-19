@@ -3,6 +3,8 @@ import { guestCanManage } from "@/lib/customers";
 import { PAYMENT_HOLD_MINUTES } from "@/lib/deposit";
 import { eventById } from "@/lib/event-booking";
 import { syncPayment } from "@/lib/payments";
+import { applyEventChangeDeadlines } from "@/lib/event-change";
+import { repo } from "@/lib/data";
 import { TZ } from "@/lib/time";
 import type { Booking, Settings } from "@/lib/types";
 import { ManageBooking } from "./ManageBooking";
@@ -23,7 +25,9 @@ export async function GuestBookingSection({
   payReturn?: "ok" | "annullato" | null;
 }) {
   // waiting for the caparra: Stripe says how it went, even before (or without) the webhook
-  const booking = saved.status === "awaiting_payment" ? await syncPayment(saved) : saved;
+  let booking = saved.status === "awaiting_payment" ? await syncPayment(saved) : saved;
+  // a moved evening whose time to choose is over: the restaurant's rule applies before the page is shown
+  if (booking.event_change?.choice === "pending" && (await applyEventChangeDeadlines([booking], settings))) booking = (await repo().getBooking(booking.id)) ?? booking;
   // a birthday booking can only move between the days of its link
   const onlyDates = await birthdayDatesFor(booking, settings);
   return (
@@ -50,7 +54,8 @@ export async function GuestBookingSection({
               // an event booking that was removed from Gestione keeps a generic "Evento"
               eventTitle: booking.event_id ? eventById(settings.events, booking.event_id)?.title || "Evento" : null,
               // what the page shows, not the Stripe references
-              payment: booking.payment ? { ...booking.payment, session_id: "", payment_intent: null, terms_at: "" } : null,
+              payment: booking.payment ? { ...booking.payment, session_id: "", payment_intent: null } : null,
+              eventChange: booking.event_change ?? null,
               payUntil: booking.status === "awaiting_payment" ? payUntil(booking) : null,
             }}
             payReturn={payReturn}

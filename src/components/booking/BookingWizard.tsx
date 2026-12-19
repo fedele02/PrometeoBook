@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { getAvailability, getEventAvailability, submitBirthdayBooking, submitBooking, type Availability } from "@/app/(site)/prenota/actions";
 import { telHref } from "@/lib/site";
 import { addDays, capitalize, dateParts, dayState, formatDateLong, romeNow, slotsForDate } from "@/lib/time";
@@ -24,6 +25,7 @@ import { PhoneInput } from "../PhoneInput";
 import { useDialog } from "../event/EventPoster";
 import { DEPOSIT_MAX_PEOPLE, depositAmounts, depositTerms, needsDeposit, refundUntil } from "@/lib/deposit";
 import { DepositSummary } from "./DepositBits";
+import { CONSENT_TEXT, TERMS_PATH } from "@/lib/legal/booking-terms";
 
 type Step = 0 | 1 | 2 | 3;
 const SAVED = "prometeo:guest";
@@ -72,6 +74,8 @@ export function BookingWizard({
   // any party can book online, up to a whole service; above the auto-confirm size it's a request
   const serviceMax = settings.booking.maxCoversPerService;
   const [step, setStep] = useState<Step>(0);
+  // portals need the browser's document: false on the server and during hydration
+  const onClient = useSyncExternalStore(noSubscribe, () => true, () => false);
   const [dir, setDir] = useState(1);
   // Rome date from the browser clock (the page itself is cached).
   // Not rendered on the first step, so server and client markup match.
@@ -94,6 +98,10 @@ export function BookingWizard({
   // event with a caparra: the e-mail for Stripe's receipt and the conditions, accepted before paying
   const [email, setEmail] = useState("");
   const [depositOk, setDepositOk] = useState(false);
+  // the second box: specific approval of the onerous clauses (artt. 1341–1342 c.c.)
+  const [specificOk, setSpecificOk] = useState(false);
+  // "is your number correct?" popup, shown before the payment
+  const [phoneConfirm, setPhoneConfirm] = useState(false);
   // on the way to Stripe's payment page
   const [redirecting, setRedirecting] = useState(false);
   // birthday wishes: optional, day and month only, with their own consent
@@ -128,6 +136,7 @@ export function BookingWizard({
   // back to the number, ready to be corrected: inside the tap, so iOS opens the keyboard too
   const closePhoneDialog = useCallback(() => {
     setPhoneDialog(false);
+    setPhoneConfirm(false);
     phoneBox.current?.querySelector<HTMLInputElement>('input[inputmode="tel"]')?.focus();
   }, []);
 
@@ -194,10 +203,18 @@ export function BookingWizard({
     }
     if (deposit) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return setError({ msg: "Scrivi un indirizzo email valido: lì ti arriva la ricevuta della caparra.", field: "email" });
-      if (!depositOk) return setError({ msg: "Per continuare accetta le condizioni della caparra.", field: "depositTerms" });
+      if (!depositOk) return setError({ msg: "Per continuare accetta le condizioni di prenotazione.", field: "depositTerms" });
+      if (!specificOk) return setError({ msg: "Per continuare approva specificamente le clausole indicate.", field: "specificApproval" });
     }
     if (!privacy) return setError({ msg: "Spunta la casella del consenso per continuare.", field: "privacy" });
     setError(null);
+    // with a caparra the number is confirmed first; the popup's "yes" sends the booking
+    if (deposit) return setPhoneConfirm(true);
+    send(false);
+  };
+
+  const send = (phoneConfirmed: boolean) => {
+    const bdKey = !birthday && settings.birthday.enabled && bdDay && bdMonth ? (birthdayKey(bdDay, bdMonth) ?? "") : "";
     setSending(true);
     setWaitLong(false);
     const later = setTimeout(() => setWaitLong(true), 2500);
@@ -213,7 +230,7 @@ export function BookingWizard({
             ...(evt ? { event: evt.id } : {}),
             name,
             phone,
-            ...(deposit ? { email: email.trim(), depositTerms: depositOk } : {}),
+            ...(deposit ? { email: email.trim(), depositTerms: depositOk, specificApproval: specificOk, phoneConfirmed } : {}),
             notes,
             privacy: true,
             birthday: bdKey,
@@ -575,10 +592,28 @@ export function BookingWizard({
                       it={depositTerms("it", { ...depositAmounts(evt, people), people, refundDay: refundUntil(evt, date), today })}
                       en={depositTerms("en", { ...depositAmounts(evt, people), people, refundDay: refundUntil(evt, date), today })}
                     />
+                    <p className="mt-3 text-[0.95rem] leading-snug text-ink/70">
+                      {CONSENT_TEXT.it.withdrawal}
+                      <span lang="en" className="mt-1 block text-[0.85rem] text-ink/55">
+                        {CONSENT_TEXT.en.withdrawal}
+                      </span>
+                    </p>
                     <Consent checked={depositOk} onChange={setDepositOk} error={error?.field === "depositTerms"} className="mt-4 border p-4">
-                      <span className="font-semibold text-ink">{depositTerms("it", { ...depositAmounts(evt, people), people, refundDay: refundUntil(evt, date) }).consent}</span>
+                      <span className="font-semibold text-ink">{CONSENT_TEXT.it.terms}</span>{" "}
+                      <Link href={TERMS_PATH.it} target="_blank" onClick={(e) => e.stopPropagation()} className="whitespace-nowrap underline underline-offset-2">
+                        {CONSENT_TEXT.it.link}
+                      </Link>
                       <span lang="en" className="mt-1 block text-[0.95rem] text-ink/65">
-                        {depositTerms("en", { ...depositAmounts(evt, people), people, refundDay: refundUntil(evt, date) }).consent}
+                        {CONSENT_TEXT.en.terms}{" "}
+                        <Link href={TERMS_PATH.en} target="_blank" onClick={(e) => e.stopPropagation()} className="whitespace-nowrap underline underline-offset-2">
+                          {CONSENT_TEXT.en.link}
+                        </Link>
+                      </span>
+                    </Consent>
+                    <Consent checked={specificOk} onChange={setSpecificOk} error={error?.field === "specificApproval"} className="mt-4 border p-4">
+                      <span className="font-semibold text-ink">{CONSENT_TEXT.it.specific}</span>
+                      <span lang="en" className="mt-1 block text-[0.95rem] text-ink/65">
+                        {CONSENT_TEXT.en.specific}
                       </span>
                     </Consent>
                   </>
@@ -638,7 +673,26 @@ export function BookingWizard({
           </motion.div>
         </AnimatePresence>
       </div>
-      <AnimatePresence>{phoneDialog && <PhoneDialog phone={(settings.phone || settings.phone2 || "").trim()} onClose={closePhoneDialog} />}</AnimatePresence>
+      {/* the popups go on top of the whole page (header and gold bar included), not inside the wizard */}
+      {onClient &&
+        createPortal(
+          <>
+            <AnimatePresence>
+              {phoneConfirm && (
+                <PhoneConfirmDialog
+                  phone={phone.trim()}
+                  onEdit={closePhoneDialog}
+                  onYes={() => {
+                    setPhoneConfirm(false);
+                    send(true);
+                  }}
+                />
+              )}
+            </AnimatePresence>
+            <AnimatePresence>{phoneDialog && <PhoneDialog phone={(settings.phone || settings.phone2 || "").trim()} onClose={closePhoneDialog} />}</AnimatePresence>
+          </>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -666,6 +720,8 @@ function EventByPhone({ event, dates, phone, onLeave }: { event: EventSettings; 
     </div>
   );
 }
+
+const noSubscribe = () => () => {};
 
 /** A phone that can place calls: tablets and computers only show the number to dial. */
 const isPhoneDevice = () => {
@@ -726,6 +782,56 @@ function PhoneDialog({ phone, onClose }: { phone: string; onClose: () => void })
             )}
           </div>
         )}
+      </motion.div>
+    </div>
+  );
+}
+
+/** Before paying for an event: is the number right? It is not verified, a wrong one means no confirmation (D4). */
+function PhoneConfirmDialog({ phone, onEdit, onYes }: { phone: string; onEdit: () => void; onYes: () => void }) {
+  // "Modifica" (and Esc) go back to the phone field: the caller focuses it, so the dialog does not restore focus
+  useDialog(true, onEdit, false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => button.current?.focus(), []);
+  return (
+    <div className="fixed inset-0 z-[70] flex overflow-y-auto overscroll-contain p-[max(1rem,env(safe-area-inset-top))_max(1rem,env(safe-area-inset-right))_max(1rem,env(safe-area-inset-bottom))_max(1rem,env(safe-area-inset-left))]">
+      <motion.div className="fixed inset-0 bg-black/70" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onEdit} />
+      <motion.div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="phone-confirm-title"
+        aria-describedby="phone-confirm-text"
+        className="relative m-auto w-full max-w-md border-t-4 border-gold-deep bg-paper p-6 text-ink shadow-2xl"
+        initial={{ opacity: 0, y: 16, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 8 }}
+        transition={{ duration: 0.2, ease: "easeOut" }}
+      >
+        <h2 id="phone-confirm-title" className="text-[1.35rem] font-semibold">
+          Il tuo numero è corretto?
+          <span lang="en" className="mt-0.5 block text-[0.95rem] font-normal text-ink/60">
+            Is your number correct?
+          </span>
+        </h2>
+        <p className="mt-4 break-words text-center text-[1.7rem] font-semibold tracking-wide">{phone}</p>
+        <p id="phone-confirm-text" className="mt-4 text-ink/80">
+          Qui riceverai la conferma della prenotazione. Il numero non viene verificato: se è sbagliato non potremo contattarti.
+          <span lang="en" className="mt-1 block text-[0.9rem] text-ink/60">
+            Your booking confirmation will be sent here. The number is not verified: if it is wrong we will not be able to reach you.
+          </span>
+        </p>
+        <button ref={button} type="button" onClick={onYes} className="btn btn-dark mt-6 min-h-14 w-full flex-col gap-0.5 px-3 text-center normal-case tracking-normal">
+          <span className="font-semibold">Sì, è corretto · Vai al pagamento</span>
+          <span lang="en" className="text-[0.85rem] font-normal opacity-75">
+            Yes, it&apos;s correct · Go to payment
+          </span>
+        </button>
+        <button type="button" onClick={onEdit} className="btn btn-line mt-3 min-h-14 w-full flex-col gap-0.5 px-3 text-center normal-case tracking-normal text-ink">
+          <span className="font-semibold">Modifica</span>
+          <span lang="en" className="text-[0.85rem] font-normal opacity-70">
+            Edit
+          </span>
+        </button>
       </motion.div>
     </div>
   );

@@ -14,11 +14,12 @@ import { promotionFor } from "@/lib/promotions";
 import { ADMIN_PATH } from "@/lib/pwa";
 import { adminBookingSchema, birthdaySchema, categorySchema, categoryTextSchema, dishSchema, dishTextSchema, eventSchema, eventsSchema, firstError, settingsSchema } from "@/lib/schemas";
 import type { DeclineMessage } from "@/lib/messages";
-import type { BirthdaySettings, Booking, Category, Dish, EventSettings, NotifyPrefs, Promotion, PushDevice, Settings, WhatsappKind } from "@/lib/types";
+import type { BirthdaySettings, Category, Dish, EventChangeKind, EventSettings, NotifyPrefs, Promotion, PushDevice, Settings, WhatsappKind } from "@/lib/types";
 import { sendBookingWhatsapp, type WhatsappOutcome } from "@/lib/whatsapp";
 import { logError } from "@/lib/errors";
 import { isActive } from "@/lib/customers";
 import { cancelWithDeposit } from "@/lib/payments";
+import { cancelEvening, moveEvening, type EveningResult } from "@/lib/event-change";
 import { isValidDate } from "@/lib/time";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -123,56 +124,43 @@ export async function cancelPaidBookingAction(id: string, refund: boolean): Prom
   }
 }
 
-export type CancelEveningResult =
-  | {
-      ok: true;
-      cancelled: number;
-      /** caparre given back, in cents */
-      refunded_cents: number;
-      failed: { name: string; error: string }[];
-      /** cancelled bookings whose guest did not get the WhatsApp message: the staff sends it by hand */
-      notify: Booking[];
-    }
-  | { ok: false; error: string };
+export type CancelEveningResult = EveningResult;
 
 /**
- * The restaurant cancels one evening of an event: every booking of that event on that day is
- * cancelled and every caparra paid is refunded in full. Bookings still being paid are let go.
- * The event itself is left as it is (the staff may remove the evening or switch it off).
+ * The restaurant cancels one evening of an event: every booking of that event on that day is cancelled
+ * and every caparra refunded in full (booking terms 11.5); bookings still being paid are let go.
+ * `kind`: force majeure or the restaurant's choice (recorded, decides what the guest is owed);
+ * `reason`: written for the guests, in their message. The evening is removed from the event.
  */
-export async function cancelEventEveningAction(eventId: string, date: string): Promise<CancelEveningResult> {
+export async function cancelEventEveningAction(eventId: string, date: string, kind: EventChangeKind, reason: string): Promise<CancelEveningResult> {
   await requireAdmin();
   if (typeof eventId !== "string" || !eventId || !isValidDate(String(date))) return { ok: false, error: "Serata non valida" };
   try {
-    const r = repo();
-    const [s, day] = await Promise.all([r.getSettings(), r.listBookings(date, date)]);
-    const list = day.filter((b) => b.event_id === eventId && (isActive(b) || b.status === "awaiting_payment"));
-    const out = { cancelled: 0, refunded_cents: 0, failed: [] as { name: string; error: string }[], notify: [] as Booking[] };
-    // one by one: a refund that fails leaves only that booking as it was
-    for (const b of list) {
-      try {
-        const res = await cancelWithDeposit(b, "staff", true);
-        if (!res.ok) {
-          out.failed.push({ name: b.name, error: res.error });
-          continue;
-        }
-        const done = res.booking;
-        if (done.payment?.status === "refunded" && b.payment?.status !== "refunded") out.refunded_cents += done.payment.deposit_cents;
-        // a booking still being paid was never confirmed to the guest: nothing to tell them (unless it got paid meanwhile)
-        if (!isActive(b) && done.payment?.status !== "refunded") continue;
-        out.cancelled++;
-        after(() => announce({ type: "cancelledByStaff", booking: done }));
-        const wa = await sendBookingWhatsapp("cancelled", done, s);
-        if (!wa.sent) out.notify.push(done);
-      } catch (e) {
-        await logError("Annullamento della serata: prenotazione non annullata", e, { booking: b.id, event: eventId, date });
-        out.failed.push({ name: b.name, error: e instanceof Error ? e.message : "Errore imprevisto" });
-      }
-    }
+    const res = await cancelEvening(eventId, date, kind, String(reason ?? ""));
+    publish();
     revalidatePath(`${ADMIN_PATH}/locale/eventi`);
-    return { ok: true, ...out };
+    return res;
   } catch (e) {
     await logError("Annullamento della serata non riuscito", e, { event: eventId, date });
+    return { ok: false, error: e instanceof Error ? e.message : "Errore imprevisto" };
+  }
+}
+
+/**
+ * The restaurant moves one evening of an event to a new date (and optionally a new time for all):
+ * the bookings go to the new date and each guest chooses on their page, until the deadline, between
+ * keeping it and a full refund (booking terms 11). The event's evenings are updated.
+ */
+export async function moveEventEveningAction(eventId: string, date: string, to: { date: string; time?: string }, kind: EventChangeKind, reason: string): Promise<CancelEveningResult> {
+  await requireAdmin();
+  if (typeof eventId !== "string" || !eventId || !isValidDate(String(date)) || !to || !isValidDate(String(to.date))) return { ok: false, error: "Serata non valida" };
+  try {
+    const res = await moveEvening(eventId, date, { date: to.date, ...(to.time ? { time: to.time } : {}) }, kind, String(reason ?? ""));
+    publish();
+    revalidatePath(`${ADMIN_PATH}/locale/eventi`);
+    return res;
+  } catch (e) {
+    await logError("Spostamento della serata non riuscito", e, { event: eventId, date, to: to?.date });
     return { ok: false, error: e instanceof Error ? e.message : "Errore imprevisto" };
   }
 }

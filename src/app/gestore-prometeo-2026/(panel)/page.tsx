@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { agoLabel, dayServices, dayStatusLine, defaultService } from "@/lib/board";
 import { guestHistory, isActive, pastVisits } from "@/lib/customers";
 import { repo } from "@/lib/data";
@@ -11,6 +12,8 @@ import { listBookingsSwept } from "@/app/gestore-prometeo-2026/bookings";
 export const metadata = { title: "Prenotazioni" };
 
 export default async function BookingsPage({ searchParams }: PageProps<"/gestore-prometeo-2026">) {
+  // every page checks the login itself: a layout is not guaranteed to run with the page
+  await requireAdmin();
   const sp = await searchParams;
   const now = romeNow();
   const today = now.date;

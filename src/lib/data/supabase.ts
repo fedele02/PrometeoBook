@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { holdsSeats, phoneKey } from "../customers";
 import { withEvents } from "../event";
 import { seedSettings } from "../seed";
-import type { BirthdayContact, Booking, Category, Dish, ErrorLog, PushDevice, Settings, WhatsappMessage } from "../types";
+import type { BirthdayContact, Booking, BookingConsent, Category, Dish, ErrorLog, PushDevice, Settings, WhatsappMessage } from "../types";
 import { createAdminClient } from "../supabase/admin";
 import { OnlyEventError, SlotFullError, type Repo } from "./repo";
 
@@ -149,6 +149,22 @@ export function supabaseRepo(): Repo {
       if (from) q = q.eq("payment->>status", from);
       const rows = check(await q.select("*")) as Booking[];
       return rows[0] ?? null;
+    },
+    async setEventChange(id, change, move, expect) {
+      let q = db.from("bookings").update({ event_change: change, ...(move ?? {}) }).eq("id", id);
+      // only from the state the caller read: a concurrent choice or sweep makes this write a no-op
+      if (expect) q = q.eq("event_change->>at", expect.at).eq("event_change->>choice", expect.choice ?? "");
+      const rows = check(await q.select("*")) as Booking[];
+      return rows[0] ?? null;
+    },
+    async addTermsSnapshot(t) {
+      check(await db.from("terms_snapshots").upsert(t, { onConflict: "hash", ignoreDuplicates: true }));
+    },
+    async addConsent(c) {
+      check(await db.from("booking_consents").insert(c));
+    },
+    async listConsents(bookingId) {
+      return check(await db.from("booking_consents").select("*").eq("booking_id", bookingId).order("created_at")) as BookingConsent[];
     },
     async deleteBooking(id) {
       check(await db.from("bookings").delete().eq("id", id));

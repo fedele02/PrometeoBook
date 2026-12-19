@@ -3,18 +3,20 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { cancelMyBooking, changeMyBooking, getAvailability, resumePayment, type Availability } from "@/app/(site)/prenota/actions";
+import { cancelMyBooking, changeMyBooking, chooseMovedEvening, getAvailability, resumePayment, type Availability } from "@/app/(site)/prenota/actions";
 import { bookingDepositTerms, money, PAYMENT_LABEL, refundable } from "@/lib/deposit";
 import { DepositSummary } from "./DepositBits";
 import { forgetBooking, rememberBooking } from "@/lib/guest-bookings";
 import { telHref } from "@/lib/site";
 import { capitalize, formatDateLong, romeNow } from "@/lib/time";
-import type { AppliedPromotion, BookingPayment, BookingStatus, Settings } from "@/lib/types";
+import type { AppliedPromotion, BookingPayment, BookingStatus, EventChange, Settings } from "@/lib/types";
 import { onlineStatus } from "@/lib/customers";
 import { percentLabel, promotionFor } from "@/lib/promotions";
 import { IconCalendar, IconCheck, IconClock, IconGift, IconPhone, IconSparkle, IconTag, IconUser, IconUsers, IconWhatsapp } from "../Icons";
 import { Calendar } from "./Calendar";
 import { Choice, ErrorBox, MorePeople, PromoNote, Slots, Title } from "./parts";
+import { MovedEvening, MoveOutcome, RefundBanner, TermsAccepted } from "./ManageEventBits";
+import { cancelledText, noChoiceFor } from "@/lib/legal/event-change-text";
 
 type GuestBooking = {
   date: string;
@@ -32,6 +34,8 @@ type GuestBooking = {
   eventTitle: string | null;
   /** event booking with a caparra */
   payment: BookingPayment | null;
+  /** the restaurant moved or cancelled the evening */
+  eventChange: EventChange | null;
   /** waiting for the caparra: "HH:MM" until which the seats are held */
   payUntil: string | null;
 };
@@ -74,6 +78,19 @@ export function ManageBooking({
   // a paid caparra comes back if the guest cancels until the deadline
   const paid = pay?.status === "paid";
   const giveBack = !!pay && paid && refundable(pay, today);
+  const ec = booking.eventChange;
+  // a moved evening waits for the guest's choice: the refund button replaces the normal cancellation
+  const movedPending = ec?.type === "moved" && ec.choice === "pending" && active;
+  const movedDone = ec?.type === "moved" && !!ec.choice && ec.choice !== "pending";
+  const depositPaid = pay && (pay.status === "paid" || pay.status === "refunded") ? pay.deposit_cents : null;
+  const [choiceError, setChoiceError] = useState<string | null>(null);
+  const choose = (choice: "accept" | "refund") =>
+    start(async () => {
+      setChoiceError(null);
+      const res = await chooseMovedEvening(token, choice);
+      if (res.ok) router.refresh();
+      else setChoiceError(res.error);
+    });
 
   // keep the phone's list of bookings in sync with what the restaurant has
   useEffect(() => {
@@ -143,6 +160,7 @@ export function ManageBooking({
 
   return (
     <div className="border border-ink/15 bg-white p-6 sm:p-8">
+      {paid && pay && active && <RefundBanner pay={pay} today={today} />}
       <p className="inline-flex items-center gap-2 rounded-full bg-ink/[0.06] px-3 py-1 text-sm font-semibold">
         <span className={`h-2 w-2 rounded-full ${st.dot}`} aria-hidden />
         {st.label}
@@ -192,6 +210,19 @@ export function ManageBooking({
         </div>
       )}
 
+      {movedPending && ec && (
+        <MovedEvening
+          change={ec}
+          eventTitle={booking.eventTitle ?? "Evento"}
+          deposit={depositPaid}
+          noChoice={noChoiceFor(settings, ec.kind)}
+          termsAt={pay?.terms_at || null}
+          pending={pending}
+          error={choiceError}
+          onChoose={choose}
+        />
+      )}
+
       {awaiting && (
         <div className="mt-6 border-l-2 border-gold-deep bg-paper px-4 py-4">
           <p className="font-semibold">{payReturn === "annullato" ? "Pagamento non completato." : "Manca il pagamento della caparra."}</p>
@@ -215,6 +246,8 @@ export function ManageBooking({
       {pay && (paid || awaiting) && (
         <DepositSummary className="mt-6" it={bookingDepositTerms("it", pay, booking.people, today)} en={bookingDepositTerms("en", pay, booking.people, today)} />
       )}
+
+      {pay?.terms_at && pay.status !== "awaiting" && pay.status !== "expired" && <TermsAccepted at={pay.terms_at} version={pay.terms_version} />}
 
       {!awaiting && (
         <div className="mt-6 border-l-2 border-ink bg-paper px-4 py-4">
@@ -249,7 +282,22 @@ export function ManageBooking({
               <p className="mt-1 text-ink/75">La prenotazione non è valida e non è stato addebitato nulla. Puoi prenotare di nuovo, se ci sono ancora posti.</p>
             </>
           )}
-          {booking.status === "cancelled" && pay?.status !== "expired" && (
+          {movedDone && ec && !movedPending && (
+            <>
+              <p className="font-semibold">{ec.choice === "refund" || booking.status === "cancelled" ? "Questa prenotazione è stata annullata." : "La serata è stata spostata."}</p>
+              <MoveOutcome change={ec} status={booking.status} deposit={depositPaid} refundUntil={pay?.refund_until ?? null} />
+            </>
+          )}
+          {booking.status === "cancelled" && pay?.status !== "expired" && ec?.type === "cancelled" && (
+            <>
+              <p className="font-semibold">Questa prenotazione è stata annullata dal ristorante.</p>
+              <p className="mt-1 text-ink/75">{cancelledText("it", ec, booking.eventTitle ?? "Evento", depositPaid)}</p>
+              <p lang="en" className="mt-1 text-[0.95rem] text-ink/60">
+                {cancelledText("en", ec, booking.eventTitle ?? "Evento", depositPaid)}
+              </p>
+            </>
+          )}
+          {booking.status === "cancelled" && pay?.status !== "expired" && !movedDone && ec?.type !== "cancelled" && (
             <>
               <p className="font-semibold">Questa prenotazione è stata annullata.</p>
               {pay?.status === "refunded" && (
@@ -272,9 +320,11 @@ export function ManageBooking({
               Modifica la prenotazione
             </button>
           )}
-          <button type="button" onClick={() => setMode("cancel")} className="btn btn-line w-full">
-            Annulla la prenotazione
-          </button>
+          {!movedPending && (
+            <button type="button" onClick={() => setMode("cancel")} className="btn btn-line w-full">
+              Annulla la prenotazione
+            </button>
+          )}
         </div>
       )}
 

@@ -68,6 +68,17 @@ export async function PrivacyNotice({ lang }: { lang: Lang }) {
           Meta (WhatsApp Business) via YCloud.
         </p>
 
+        <H2>Payments with Stripe</H2>
+        <p className="mt-3">
+          For events with a deposit we also collect your email, for the confirmation and the receipt, and we keep the amount paid, the date
+          and time you accepted the terms, and the payment reference. Payments are processed by Stripe Payments Europe, Ltd. (Ireland), which
+          handles card data as an independent controller under its own privacy notice (stripe.com/privacy); our website never receives or
+          stores card details. Stripe may transfer data to the United States with the safeguards required by the GDPR (EU-US Data Privacy
+          Framework adequacy decision and standard contractual clauses). Legal basis: performance of the contract (art. 6(1)(b) GDPR) and
+          legal obligations, including tax obligations (art. 6(1)(c)). We keep these data for as long as needed to manage the booking and
+          then for as long as needed to defend our rights (ordinary limitation period, art. 2946 of the Italian Civil Code) and, for accounting records, the 10 years required by art. 2220 of the Italian Civil Code.
+        </p>
+
         <H2>How long we keep it</H2>
         <p className="mt-3">Booking data is kept for as long as needed to run the service and is then deleted.</p>
 
@@ -120,6 +131,17 @@ export async function PrivacyNotice({ lang }: { lang: Lang }) {
         Puoi ritirare il consenso quando vuoi rispondendo STOP a un nostro messaggio, scrivendoci o chiamandoci: la data viene cancellata
         subito. Se non prenoti di nuovo con la casella spuntata, la cancelliamo comunque dopo 24 mesi. I messaggi passano anche in questo
         caso da Meta (WhatsApp Business) tramite YCloud.
+      </p>
+
+      <H2>Pagamenti con Stripe</H2>
+      <p className="mt-3">
+        Per gli eventi con caparra raccogliamo anche la tua email, per la conferma e la ricevuta, e conserviamo l&apos;importo pagato, la
+        data e l&apos;ora in cui hai accettato le condizioni e il riferimento del pagamento. Il pagamento è gestito da Stripe Payments
+        Europe, Ltd. (Irlanda), che tratta i dati della carta come titolare autonomo secondo la propria informativa (stripe.com/it/privacy);
+        il nostro sito non riceve né conserva i dati della carta. Stripe può trasferire dati negli Stati Uniti con le garanzie previste dal
+        GDPR (decisione di adeguatezza EU-US Data Privacy Framework e clausole contrattuali standard). Base giuridica: esecuzione del
+        contratto (art. 6.1.b GDPR) e obblighi di legge, anche fiscali (art. 6.1.c). Conserviamo questi dati per il tempo necessario a
+        gestire la prenotazione e poi per il tempo necessario a tutelare i nostri diritti (prescrizione ordinaria, art. 2946 c.c.) e, per i documenti contabili, per i 10 anni previsti dall&apos;art. 2220 c.c.
       </p>
 
       <H2>Per quanto tempo</H2>

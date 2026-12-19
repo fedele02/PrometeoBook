@@ -16,6 +16,9 @@ export function LegalLinks() {
       <Link href={LEGAL_PATH.cookie[lang]} className="py-2 hover:text-cream">
         Cookie
       </Link>
+      <Link href={LEGAL_PATH.terms[lang]} className="py-2 hover:text-cream">
+        {lang === "it" ? "Condizioni di prenotazione" : "Booking terms"}
+      </Link>
       <CookiePreferencesButton />
     </>
   );

@@ -189,6 +189,125 @@ Meta chiede per il marketing un modo per smettere di riceverli: la riga STOP. Ch
 
 ---
 
+## Eventi con caparra (bozze, da approvare e poi inviare a Meta)
+
+Tre modelli nuovi per le prenotazioni degli eventi con caparra, oltre ai cinque sopra. **Da approvare col cliente e con l'avvocato** insieme alle condizioni (`MILESTONE_CAPARRA_CONDIZIONI.md`).
+
+Quando parte ciascun messaggio:
+
+| Momento | Messaggio |
+|---|---|
+| Il pagamento della caparra va a buon fine | **6. Prenotazione evento confermata**, al posto della conferma normale (n. 2) |
+| Il ristorante sposta la serata (forza maggiore o scelta propria: stesso testo) | **7. Serata spostata** |
+| Il ristorante annulla la serata senza nuova data | **8. Serata annullata** (il rimborso parte da solo) |
+| Lo staff annulla **una sola** prenotazione evento (es. il cliente ha chiamato) | n. 4 *Prenotazione annullata*, come oggi |
+| **Il cliente annulla da solo dalla sua pagina** | **nessun messaggio WhatsApp**: l'esito (caparra rimborsata o trattenuta) è scritto sulla pagina della prenotazione e lo staff riceve la notifica in Gestione |
+
+Variabili in più rispetto ai messaggi normali:
+
+| Variabile | Cosa contiene | Esempio |
+|---|---|---|
+| evento | titolo dell'evento (una volta per lingua) | Cenone di San Silvestro |
+| caparra | importo pagato | 30 € · €30 |
+| termine (it / en) | ultimo giorno per disdire con rimborso | lunedì 29 dicembre · Monday 29 December |
+| nuova data / ora | dopo lo spostamento | giovedì 31 dicembre · 20:30 |
+| motivo | il testo scritto dallo staff quando sposta o annulla (max 100 caratteri, uguale nelle due lingue se non c'è la traduzione) | un guasto all'impianto elettrico |
+| scadenza (it / en) | fino a quando il cliente può scegliere (48 ore prima della nuova serata) | martedì 29 dicembre alle 20:30 |
+
+### 6. Prenotazione evento confermata
+Nome modello: `evento_confermato_bi_v1` · Categoria: Utility · Lingua: Italiano
+
+```
+Gentile {{1}},
+
+la Sua prenotazione per {{2}} è confermata.
+
+Data: {{3}}
+Ora: {{4}}
+Persone: {{5}}
+Caparra versata: {{6}}
+Indirizzo: {{7}}
+
+La caparra non è un costo in più: viene detratta dal conto a fine pasto. Può disdire con il rimborso della caparra fino alle 23:59 di {{8}}; dopo, la caparra resta al ristorante. Per gestire la prenotazione utilizzi il pulsante qui sotto.
+
+
+Dear {{9}},
+
+Your booking for {{10}} is confirmed.
+
+Date: {{11}}
+Time: {{12}}
+Guests: {{13}}
+Deposit paid: {{14}}
+Address: {{15}}
+
+The deposit is not an extra charge: it is deducted from your bill at the end of the meal. You can cancel with a refund of the deposit until 11:59 pm on {{16}}; after that, the deposit is kept by the restaurant. To manage your booking, please use the button below.
+```
+
+Piè di pagina: `Prometeo Fine Dining · Matera`
+Pulsante (link): `Gestisci · Manage` → `https://DOMINIO/p/{{1}}` (codice d'esempio per Meta: `K7M2QX9T`)
+
+Esempio per Meta: Mario Rossi · Cenone di San Silvestro · Giovedì 31 dicembre · 20:30 · 2 · 30 € · Via Michele Torraca 10, Matera · martedì 29 dicembre · (parte inglese con gli stessi dati)
+
+---
+
+### 7. Serata spostata
+Nome modello: `evento_spostato_bi_v2` · Categoria: Utility · Lingua: Italiano
+
+`{{7}}` / `{{16}}`: *il rimborso della caparra di 30 €* (senza caparra: *l'annullamento della prenotazione*).
+`{{9}}` / `{{18}}`: cosa succede senza scelta, come impostato in Gestione: *la prenotazione resta valida per la nuova data*, oppure *la caparra Le viene rimborsata per intero e la prenotazione è annullata*.
+
+```
+Gentile {{1}},
+
+la serata {{2}} del {{3}} è stata spostata a {{4}} alle ore {{5}}.
+Motivo: {{6}}
+
+Con il pulsante qui sotto può scegliere se mantenere la prenotazione per la nuova data oppure ottenere {{7}}. Può scegliere fino a {{8}}; se non sceglie, {{9}}. Ci scusiamo per il disagio.
+
+
+Dear {{10}},
+
+The {{11}} evening on {{12}} has been moved to {{13}} at {{14}}.
+Reason: {{15}}
+
+Using the button below you can choose to keep your booking for the new date or get {{16}}. You can choose until {{17}}; if you do not choose, {{18}}. We apologise for the inconvenience.
+```
+
+Piè di pagina: `Prometeo Fine Dining · Matera`
+Pulsante (link): `Scegli · Choose` → `https://DOMINIO/p/{{1}}`
+
+---
+
+### 8. Serata annullata
+Nome modello: `evento_annullato_bi_v2` · Categoria: Utility · Lingua: Italiano
+
+`{{5}}` / `{{10}}`: *La caparra di 30 € Le viene rimborsata per intero sulla carta usata per pagare, senza che debba fare nulla: l'accredito richiede di solito 5–10 giorni lavorativi.* (senza caparra: *La Sua prenotazione è annullata.*)
+
+```
+Gentile {{1}},
+
+purtroppo la serata {{2}} del {{3}} è stata annullata.
+Motivo: {{4}}
+
+{{5}} Ci scusiamo per il disagio e speriamo di accoglierLa presto.
+
+
+Dear {{6}},
+
+Unfortunately the {{7}} evening on {{8}} has been cancelled.
+Reason: {{9}}
+
+{{10}} We apologise for the inconvenience and hope to welcome you soon.
+```
+
+Piè di pagina: `Prometeo Fine Dining · Matera`
+Pulsante (link): `Dettagli · Details` → `https://DOMINIO/p/{{1}}`
+
+**Note per l'approvazione.** Sono messaggi di servizio sul contratto (categoria *Utility*), non promozionali: niente inviti a prenotare altro. Il motivo è scritto dallo staff: va tenuto breve e fattuale, perché un testo che sembra pubblicità farebbe ricategorizzare il modello come *Marketing*. Finché Meta non li approva, lo staff invia gli stessi testi a mano dalla pagina *Partecipanti* dell'evento (testo pronto con “Invia su WhatsApp”).
+
+---
+
 ## Come farli convalidare
 
 1. ~~Collega il numero in YCloud~~ — fatto: +39 333 744 7469 (Prometeo Fine Dining) risulta collegato.

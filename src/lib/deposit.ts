@@ -68,7 +68,7 @@ function termsText(lang: "it" | "en", a: DepositAmounts & { people: number; refu
     return {
       title: "Confirmation deposit",
       rows: [
-        { label: "Menu", value: `${m(a.price_cents)} per person × ${a.people} = ${m(a.total_cents)}` },
+        { label: "Menu", value: `${m(a.price_cents)} per person × ${a.people} = ${m(a.total_cents)} (VAT included)` },
         { label: `Deposit to pay now (${a.percent}%)`, value: m(a.deposit_cents), strong: true },
       ],
       lines: [
@@ -87,7 +87,7 @@ function termsText(lang: "it" | "en", a: DepositAmounts & { people: number; refu
   return {
     title: "Caparra confirmatoria",
     rows: [
-      { label: "Menù", value: `${m(a.price_cents)} a persona × ${a.people} = ${m(a.total_cents)}` },
+      { label: "Menù", value: `${m(a.price_cents)} a persona × ${a.people} = ${m(a.total_cents)} (IVA inclusa)` },
       { label: `Caparra da pagare ora (${a.percent}%)`, value: m(a.deposit_cents), strong: true },
     ],
     lines: [

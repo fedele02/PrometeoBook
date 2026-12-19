@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { birthdayLabel, inviteDates, nextOccurrence, offerValidity, promiseOf } from "@/lib/birthday";
 import { repo } from "@/lib/data";
@@ -20,6 +21,8 @@ const created = new Intl.DateTimeFormat("it-IT", { timeZone: TZ, day: "numeric",
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export default async function CustomersPage({ searchParams }: PageProps<"/gestore-prometeo-2026/clienti">) {
+  // every page checks the login itself: a layout is not guaranteed to run with the page
+  await requireAdmin();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const tel = typeof sp.tel === "string" ? sp.tel.replace(/\D/g, "") : "";

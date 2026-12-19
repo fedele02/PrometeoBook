@@ -270,11 +270,51 @@ export function SettingsForm({ initial, whatsapp }: { initial: Settings; whatsap
             <FieldLabel label="Partita IVA" hint="Compare in fondo a ogni pagina e nella Privacy">
               <input inputMode="numeric" value={s.vatNumber} onChange={(e) => up({ vatNumber: e.target.value })} className={smallInput} placeholder="11 cifre" />
             </FieldLabel>
+            <FieldLabel label="Ragione sociale" hint="Compare nelle condizioni di prenotazione. Dalla visura camerale.">
+              <input value={s.legalName} onChange={(e) => up({ legalName: e.target.value })} maxLength={120} className={smallInput} />
+            </FieldLabel>
+            <FieldLabel label="Numero REA" hint="Compare nelle condizioni di prenotazione. Dalla visura camerale.">
+              <input value={s.rea} onChange={(e) => up({ rea: e.target.value })} maxLength={40} className={smallInput} placeholder="es. LE-123456" />
+            </FieldLabel>
             <FieldLabel label="Instagram (link)">
               <input value={s.instagram} onChange={(e) => up({ instagram: e.target.value })} className={smallInput} placeholder="https://instagram.com/…" />
             </FieldLabel>
             <FieldLabel label="Facebook (link)">
               <input value={s.facebook} onChange={(e) => up({ facebook: e.target.value })} className={smallInput} placeholder="https://facebook.com/…" />
+            </FieldLabel>
+          </div>
+        </Card>
+
+        {/* ---------- moved evenings ---------- */}
+        <Card>
+          <h2 className="font-display text-lg tracking-[0.06em]">Spostamento delle serate</h2>
+          <p className="mt-1 text-sm text-cream/55">
+            Quando sposti la serata di un evento, ogni cliente sceglie se tenere la nuova data o avere il rimborso della caparra. Il testo delle condizioni di prenotazione segue queste impostazioni.
+          </p>
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <FieldLabel label="Tempo per scegliere" hint="ore prima della nuova serata (da 1 a 168)">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={168}
+                value={s.eventChange.deadlineHours}
+                onChange={(e) => up({ eventChange: { ...s.eventChange, deadlineHours: Math.min(168, num(e.target.value)) } })}
+                className={smallInput}
+              />
+            </FieldLabel>
+            <div className="hidden md:block" aria-hidden />
+            <FieldLabel label="Forza maggiore: se il cliente non risponde" hint="Cause non dipendenti dal ristorante">
+              <select value={s.eventChange.forceMajeure} onChange={(e) => up({ eventChange: { ...s.eventChange, forceMajeure: e.target.value as "stay" | "refund" } })} className={smallInput}>
+                <option value="stay">Resta sulla nuova data</option>
+                <option value="refund">Rimborso della caparra</option>
+              </select>
+            </FieldLabel>
+            <FieldLabel label="Scelta del ristorante: se il cliente non risponde" hint="Per te il rischio è più alto: valuta bene">
+              <select value={s.eventChange.restaurant} onChange={(e) => up({ eventChange: { ...s.eventChange, restaurant: e.target.value as "stay" | "refund" } })} className={smallInput}>
+                <option value="stay">Resta sulla nuova data</option>
+                <option value="refund">Rimborso della caparra</option>
+              </select>
             </FieldLabel>
           </div>
         </Card>

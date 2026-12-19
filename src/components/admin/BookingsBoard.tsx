@@ -16,6 +16,7 @@ import { GuestChange } from "./GuestChange";
 import { eventById } from "@/lib/event-booking";
 import { BirthdayChip, BirthdayLine, EventChip, EventLine, PromoChip, PromoLine } from "./PromoLine";
 import { DepositChip, DepositLine, paymentDeadline } from "./DepositLine";
+import { ChangeChip } from "./EventChangeChip";
 import { PaidCancel } from "./PaidCancel";
 import { PhoneBookingModal } from "./PhoneBookingModal";
 import { RequestCard } from "./RequestCard";
@@ -439,6 +440,7 @@ function TimelineRow({ b, showTime, today, settings, waAuto }: { b: Row; showTim
               {b.source === "admin" && <span className="text-xs text-cream/50">telefonica</span>}
               {b.event_id && <EventChip title={eventById(settings.events, b.event_id)?.title || "Evento"} />}
               <DepositChip b={b} today={today} />
+              <ChangeChip b={b} s={settings} short />
               {b.promotion && <PromoChip p={b.promotion} />}
               {b.birthday_offer && <BirthdayChip />}
               {waFailed && <span className="rounded-full bg-ember/20 px-2.5 py-0.5 text-xs font-semibold text-ember">WhatsApp non inviato</span>}
@@ -547,7 +549,7 @@ function TimelineRow({ b, showTime, today, settings, waAuto }: { b: Row; showTim
 }
 
 /** The WhatsApp messages this guest received (or should have), with delivery status. */
-function WhatsappLog({ b, settings }: { b: Row; settings: Settings }) {
+export function WhatsappLog({ b, settings }: { b: Booking & { wa: WhatsappMessage[] }; settings: Settings }) {
   return (
     <ul className="space-y-1.5 rounded-xl bg-chat/60 px-3 py-2.5" aria-label="Messaggi WhatsApp">
       {b.wa.map((m) => {

@@ -9,10 +9,10 @@ import { blankEvent, eventPeriodLabel, eventSlug, eventState, eventWarnings, SER
 import { ADMIN_PATH } from "@/lib/pwa";
 import { addDays, capitalize, formatDateLong } from "@/lib/time";
 import type { EventService, EventSettings, Settings } from "@/lib/types";
-import { IconChevron, IconEdit, IconImage, IconPlus, IconTrash } from "../Icons";
+import { IconChevron, IconEdit, IconImage, IconPlus, IconTrash, IconUsers } from "../Icons";
 import { money, needsDeposit } from "@/lib/deposit";
 import { DepositFields } from "./DepositFields";
-import { EventCancel, type EveningStats } from "./EventCancel";
+import type { EveningStats } from "./EveningChange";
 import { ImagePicker, POSTER_SIDE } from "./ImagePicker";
 import { Card, FieldLabel, PageTitle, Toggle, iconBtn, smallInput, useToast } from "./ui";
 
@@ -40,7 +40,6 @@ export function EventManager({
   settings,
   today,
   stripe,
-  waAuto,
   stats,
 }: {
   initial: EventSettings[];
@@ -48,8 +47,6 @@ export function EventManager({
   today: string;
   /** Stripe configured: events with a caparra can be booked online */
   stripe: boolean;
-  /** WhatsApp messages go out on their own */
-  waAuto: boolean;
   /** each event's bookings, evening by evening */
   stats: Record<string, EveningStats[]>;
 }) {
@@ -131,8 +128,6 @@ export function EventManager({
                 e={e}
                 today={today}
                 stripe={stripe}
-                waAuto={waAuto}
-                settings={settings}
                 evenings={stats[e.id] ?? []}
                 busy={busy}
                 first={i === 0}
@@ -158,8 +153,6 @@ function EventItem({
   e,
   today,
   stripe,
-  waAuto,
-  settings,
   evenings,
   busy,
   first,
@@ -174,8 +167,6 @@ function EventItem({
   e: EventSettings;
   today: string;
   stripe: boolean;
-  waAuto: boolean;
-  settings: Settings;
   evenings: EveningStats[];
   busy: boolean;
   first: boolean;
@@ -188,12 +179,9 @@ function EventItem({
   onRemove: () => void;
 }) {
   const [asking, setAsking] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
   const st = STATE[eventState(e, today)];
   const title = e.title || "Evento senza titolo";
   const deposit = needsDeposit(e);
-  // evenings still to come with someone booked: the restaurant can call them off
-  const cancellable = evenings.filter((x) => x.date >= today && x.bookings + x.paying > 0);
   return (
     <li className="rounded-lg border border-white/[0.07] bg-ink-2 p-4 md:p-5">
       <div className="flex items-start gap-4">
@@ -220,16 +208,6 @@ function EventItem({
         <Toggle checked={e.enabled} onChange={onToggle} disabled={busy} />
       </div>
       <EventBookings evenings={evenings} deposit={deposit} />
-      {cancellable.length > 0 && (
-        <>
-          <button type="button" onClick={() => setCancelling(true)} className="mt-3 min-h-11 text-left text-sm font-semibold text-ember underline underline-offset-4">
-            {cancellable.some((x) => x.paid > 0) ? "Annulla la serata e rimborsa tutte le caparre" : "Annulla la serata"}
-          </button>
-          {cancelling && (
-            <EventCancel open onClose={() => setCancelling(false)} eventId={e.id} title={title} evenings={cancellable} settings={settings} waAuto={waAuto} />
-          )}
-        </>
-      )}
       {asking ? (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
           <span className="flex-1 text-sm">Eliminare l&apos;evento? Le prenotazioni già fatte restano.</span>
@@ -242,6 +220,9 @@ function EventItem({
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+          <Link href={`${ADMIN_PATH}/locale/eventi/${e.id}`} className="btn btn-gold min-h-11 flex-1 px-4 text-xs">
+            <IconUsers className="h-4 w-4" /> Partecipanti
+          </Link>
           <button type="button" onClick={onEdit} className="btn btn-line min-h-11 flex-1 px-4 text-xs">
             <IconEdit className="h-4 w-4" /> Modifica
           </button>

@@ -5,6 +5,7 @@ import type { Lang } from "@/lib/i18n";
 export const LEGAL_PATH = {
   privacy: { it: "/privacy", en: "/en/privacy" },
   cookie: { it: "/cookie", en: "/en/cookie" },
+  terms: { it: "/condizioni-prenotazione", en: "/en/booking-terms" },
 } satisfies Record<string, Record<Lang, string>>;
 
 const LANGUAGE_LABEL: Record<Lang, string> = { it: "Lingua dell'informativa", en: "Language of this notice" };

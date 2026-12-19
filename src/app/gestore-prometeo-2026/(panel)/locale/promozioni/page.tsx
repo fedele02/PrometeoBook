@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { repo } from "@/lib/data";
 import { logError } from "@/lib/errors";
 import { romeNow } from "@/lib/time";
@@ -8,6 +9,8 @@ import { PromotionsManager } from "@/components/admin/PromotionsManager";
 export const metadata = { title: "Promozioni" };
 
 export default async function PromotionsPage() {
+  // every page checks the login itself: a layout is not guaranteed to run with the page
+  await requireAdmin();
   const r = repo();
   const settings = await r.getSettings();
   // the birthdays table exists only after the 2026-10-25 migration

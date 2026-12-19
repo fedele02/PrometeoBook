@@ -1,4 +1,10 @@
-import type { BirthdayContact, Booking, BookingChange, BookingPayment, BookingStatus, Category, Dish, ErrorLog, MenuData, NewBooking, OnlineStatus, PaymentStatus, PushDevice, Settings, WhatsappMessage, WhatsappStatus } from "../types";
+import type { BirthdayContact, Booking, BookingChange, BookingConsent, BookingPayment, BookingStatus, Category, Dish, ErrorLog, EventChange, MenuData, NewBooking, OnlineStatus, PaymentStatus, PushDevice, Settings, WhatsappMessage, WhatsappStatus } from "../types";
+
+/**
+ * Writes a change only if the booking still holds that change in that state: a guest's choice, the
+ * deadline sweep and the staff can act at the same moment, and a stale write must never win.
+ */
+export type EventChangeGuard = { at: string; choice: EventChange["choice"] };
 
 export class SlotFullError extends Error {
   /** true when the seats of an event (not of the whole service) are gone */
@@ -58,7 +64,18 @@ export interface Repo {
    * caparra is still in that state (webhooks may arrive twice): returns null when nothing changed.
    */
   setBookingPayment(id: string, payment: BookingPayment, status?: BookingStatus, from?: PaymentStatus): Promise<Booking | null>;
+  /**
+   * The restaurant moved or cancelled the evening of an event booking: saves `change` and, for a move,
+   * the new date and time (no capacity check: the staff decides). Returns the booking as saved.
+   */
+  setEventChange(id: string, change: EventChange, move?: { date: string; time: string }, expect?: EventChangeGuard): Promise<Booking | null>;
   deleteBooking(id: string): Promise<void>;
+
+  /** acceptance log (append only: there is no update or delete) */
+  addConsent(c: Omit<BookingConsent, "id" | "created_at">): Promise<void>;
+  /** the exact text of a version of the booking terms, kept once per hash (append only) */
+  addTermsSnapshot(t: { hash: string; version: string; lang: string; text: string }): Promise<void>;
+  listConsents(bookingId: string): Promise<BookingConsent[]>;
   countBookingsByPhone(phone: string, sinceIso: string): Promise<number>;
   /**
    * A number we already know works: a booking with it was entered by the staff,

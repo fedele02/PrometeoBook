@@ -59,6 +59,10 @@ export type Settings = {
   mapsUrl: string;
   /** partita IVA, shown in the footer */
   vatNumber: string;
+  /** ragione sociale of the business, required in the booking terms (online sales) */
+  legalName: string;
+  /** REA number (registro imprese), shown in the booking terms */
+  rea: string;
   phone: string;
   phone2: string;
   whatsapp: string;
@@ -80,6 +84,19 @@ export type Settings = {
   birthday: BirthdaySettings;
   /** special evenings or offers (menu, poster, dates, service), up to 20 (Gestione → Eventi); the old single `event` is read as the first one */
   events: EventSettings[];
+  /** what happens to an event booking when the guest doesn't answer a moved evening by the deadline */
+  eventChange: EventChangeSettings;
+};
+
+/** "stay": the booking stays on the new date; "refund": the caparra is refunded and the booking cancelled. */
+export type EventChangeDefault = "stay" | "refund";
+export type EventChangeSettings = {
+  /** evening moved for force majeure (causes not attributable to the restaurant) */
+  forceMajeure: EventChangeDefault;
+  /** evening moved by the restaurant's own choice */
+  restaurant: EventChangeDefault;
+  /** hours before the new evening until which the guest can choose */
+  deadlineHours: number;
 };
 
 /** Which service an event covers; the service of a time follows `serviceLabel` (lunch before 17:00). */
@@ -287,6 +304,58 @@ export type BookingPayment = {
   paid_at: string | null;
   /** refunded or retained (ISO) */
   closed_at: string | null;
+  /** version of the booking terms the guest accepted (src/lib/legal/booking-terms.ts) */
+  terms_version?: string;
+};
+
+/** Why the restaurant moved or cancelled an evening: decides what the guest is owed (booking terms, section 11). */
+export type EventChangeKind = "force_majeure" | "restaurant";
+
+/**
+ * The restaurant moved or cancelled the evening of an event booking. A moved booking already holds
+ * the new date and time; `from` keeps the original. The guest chooses until `deadline`.
+ */
+export type EventChange = {
+  type: "moved" | "cancelled";
+  kind: EventChangeKind;
+  /** the reason written by the staff for the guests */
+  reason: string;
+  /** when the staff made the change (ISO) */
+  at: string;
+  from: { date: string; time: string };
+  /** new date and time (moved only) */
+  to: { date: string; time: string } | null;
+  /** until when the guest can choose (ISO; moved only) */
+  deadline: string | null;
+  /**
+   * pending: waiting for the guest · accepted: keeps the new date · refund: asked for the refund ·
+   * default: no answer by the deadline, the restaurant's setting applied (stayed or refunded)
+   */
+  choice: "pending" | "accepted" | "refund" | "default" | null;
+  chosen_at: string | null;
+};
+
+/** What a row of the acceptance log records. */
+export type ConsentKind = "terms" | "specific_approval" | "phone_confirmed" | "move_accepted" | "move_refund" | "move_default" | "message";
+
+/**
+ * One line of the acceptance log (table booking_consents): append only, never changed or deleted,
+ * kept as evidence of what the guest accepted or chose, and of what we told them.
+ */
+export type BookingConsent = {
+  id: string;
+  booking_id: string;
+  kind: ConsentKind;
+  created_at: string;
+  /** booking terms version and SHA-256 of the full text shown, when terms are involved */
+  terms_version: string | null;
+  text_hash: string | null;
+  /** the exact words of the box, button or message */
+  text: string;
+  ip: string | null;
+  user_agent: string | null;
+  /** money at stake (caparra), in cents */
+  amount_cents: number | null;
 };
 
 export type Booking = {
@@ -330,6 +399,8 @@ export type Booking = {
   event_id?: string | null;
   /** caparra paid online for an event booking; null otherwise (missing until the 2026-12-19 migration has run) */
   payment?: BookingPayment | null;
+  /** the restaurant moved or cancelled the evening (missing until the 2026-12-20 migration has run) */
+  event_change?: EventChange | null;
 };
 
 export type NewBooking = Omit<Booking, "id" | "created_at" | "manage_token" | "short_code" | "guest_change">;
@@ -346,7 +417,7 @@ export type GuestChange = { at: string; before: BookingDetails };
 export type OnlineStatus = Extract<BookingStatus, "pending" | "confirmed">;
 
 /** Automatic WhatsApp messages to guests (approved Meta templates, sent through YCloud). */
-export type WhatsappKind = "requested" | "confirmed" | "declined" | "cancelled";
+export type WhatsappKind = "requested" | "confirmed" | "declined" | "cancelled" | "eventConfirmed" | "eventMoved" | "eventCancelled";
 
 /** accepted → sent → delivered → read, or failed at any point. */
 export type WhatsappStatus = "accepted" | "sent" | "delivered" | "read" | "failed";
