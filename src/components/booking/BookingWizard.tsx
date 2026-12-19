@@ -22,6 +22,8 @@ import { trackBookingConversion } from "@/lib/google-tag";
 import { nationalDigits } from "@/lib/phone";
 import { PhoneInput } from "../PhoneInput";
 import { useDialog } from "../event/EventPoster";
+import { DEPOSIT_MAX_PEOPLE, depositAmounts, depositTerms, needsDeposit, refundUntil } from "@/lib/deposit";
+import { DepositSummary } from "./DepositBits";
 
 type Step = 0 | 1 | 2 | 3;
 const SAVED = "prometeo:guest";
@@ -52,20 +54,23 @@ export type BirthdayLinkProps = { code: string; birthday: string; dates: string[
 /**
  * `whatsappAuto`: the guest gets an automatic "request received" message on WhatsApp. `birthday`: booking with the birthday link.
  * `eventSlug`: /prenota?evento=<slug>, booking for that event with its evening and service already fixed.
+ * `payments`: Stripe is configured, so an event with a caparra can be booked (and paid) online.
  */
 export function BookingWizard({
   settings,
   whatsappAuto = false,
   birthday,
   eventSlug = "",
+  payments = false,
 }: {
   settings: Settings;
   whatsappAuto?: boolean;
   birthday?: BirthdayLinkProps;
   eventSlug?: string;
+  payments?: boolean;
 }) {
   // any party can book online, up to a whole service; above the auto-confirm size it's a request
-  const max = settings.booking.maxCoversPerService;
+  const serviceMax = settings.booking.maxCoversPerService;
   const [step, setStep] = useState<Step>(0);
   const [dir, setDir] = useState(1);
   // Rome date from the browser clock (the page itself is cached).
@@ -86,6 +91,11 @@ export function BookingWizard({
   const [phone, setPhone] = useState(() => birthday?.phone ?? savedGuest().phone);
   const [notes, setNotes] = useState("");
   const [privacy, setPrivacy] = useState(false);
+  // event with a caparra: the e-mail for Stripe's receipt and the conditions, accepted before paying
+  const [email, setEmail] = useState("");
+  const [depositOk, setDepositOk] = useState(false);
+  // on the way to Stripe's payment page
+  const [redirecting, setRedirecting] = useState(false);
   // birthday wishes: optional, day and month only, with their own consent
   const [bdDay, setBdDay] = useState(0);
   const [bdMonth, setBdMonth] = useState(0);
@@ -93,6 +103,10 @@ export function BookingWizard({
   const [hp, setHp] = useState("");
   // small parties are confirmed at once (never with the birthday link): the button and its note say so
   const instant = !birthday && people !== null && onlineStatus(settings, people) === "confirmed";
+  // the event asks for a caparra: paid online on Stripe, then the table is booked
+  const deposit = !birthday && !!evt && needsDeposit(evt);
+  // with a caparra, large groups book by phone
+  const max = deposit ? Math.min(serviceMax, DEPOSIT_MAX_PEOPLE) : serviceMax;
   // birthday link: a birthday still ahead on a closing day stays in the grid, disabled, with a line saying why
   const birthdayClosed = !!birthday && birthday.birthday >= today && dayState(settings, birthday.birthday).closed;
 
@@ -178,6 +192,10 @@ export function BookingWizard({
       if (bdKey && !bdConsent)
         return setError({ msg: "Per ricevere l'offerta di compleanno spunta la casella, oppure lascia vuota la data.", field: "birthdayConsent" });
     }
+    if (deposit) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return setError({ msg: "Scrivi un indirizzo email valido: lì ti arriva la ricevuta della caparra.", field: "email" });
+      if (!depositOk) return setError({ msg: "Per continuare accetta le condizioni della caparra.", field: "depositTerms" });
+    }
     if (!privacy) return setError({ msg: "Spunta la casella del consenso per continuare.", field: "privacy" });
     setError(null);
     setSending(true);
@@ -195,6 +213,7 @@ export function BookingWizard({
             ...(evt ? { event: evt.id } : {}),
             name,
             phone,
+            ...(deposit ? { email: email.trim(), depositTerms: depositOk } : {}),
             notes,
             privacy: true,
             birthday: bdKey,
@@ -208,6 +227,15 @@ export function BookingWizard({
       } finally {
         clearTimeout(later);
         setSending(false);
+      }
+      if (res.ok && res.checkoutUrl) {
+        // the seats are held while the guest pays on Stripe; they come back to their booking page
+        try {
+          localStorage.setItem(SAVED, JSON.stringify({ name, phone }));
+        } catch {}
+        setRedirecting(true);
+        window.location.assign(res.checkoutUrl);
+        return;
       }
       if (res.ok) {
         try {
@@ -236,6 +264,9 @@ export function BookingWizard({
     if (!linked) return <EventGone kind="missing" />;
     if (!linkedDates.length) return <EventGone kind={linked.dates.length > 0 && linked.dates.every((d) => d < today) ? "ended" : linked.dates.some((d) => d >= today) ? "early" : "nodates"} />;
   }
+
+  // an event with a caparra while online payments are not set up: booked by phone
+  if (evt && !birthday && needsDeposit(evt) && !payments && done === null) return <EventByPhone event={evt} dates={evtDates} phone={settings.phone} onLeave={leaveEvent} />;
 
   if (done !== null)
     return (
@@ -443,13 +474,35 @@ export function BookingWizard({
                 </Field>
                 <Field
                   label="Telefono (WhatsApp)"
-                  hint={birthday ? "Il numero a cui ti abbiamo scritto: qui arriva la conferma." : "Ti invieremo qui la conferma su WhatsApp. Numero straniero? Tocca la bandiera."}
+                  hint={
+                    birthday
+                      ? "Il numero a cui ti abbiamo scritto: qui arriva la conferma."
+                      : deposit
+                        ? "Controllalo bene: non viene verificato. Qui ti arriva la conferma dopo il pagamento. Numero straniero? Tocca la bandiera."
+                        : "Ti invieremo qui la conferma su WhatsApp. Numero straniero? Tocca la bandiera."
+                  }
                   error={error?.field === "phone"}
                 >
                   <div ref={phoneBox}>
-                    <PhoneInput value={phone} onChange={setPhone} readOnly={!!birthday} enterKeyHint="done" />
+                    <PhoneInput value={phone} onChange={setPhone} readOnly={!!birthday} enterKeyHint={deposit ? "next" : "done"} />
                   </div>
                 </Field>
+                {deposit && (
+                  <Field label="Email" hint="Obbligatoria: qui ti arriva la ricevuta della caparra." error={error?.field === "email"}>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="email"
+                      inputMode="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      enterKeyHint="next"
+                      maxLength={120}
+                      className="input input-paper"
+                    />
+                  </Field>
+                )}
                 <Field label="Richieste particolari" hint="Facoltativo: allergie, seggiolone, un compleanno…">
                   <textarea
                     value={notes}
@@ -515,6 +568,22 @@ export function BookingWizard({
                   aria-hidden
                 />
 
+                {deposit && evt && (
+                  <>
+                    <DepositSummary
+                      className="mt-6"
+                      it={depositTerms("it", { ...depositAmounts(evt, people), people, refundDay: refundUntil(evt, date), today })}
+                      en={depositTerms("en", { ...depositAmounts(evt, people), people, refundDay: refundUntil(evt, date), today })}
+                    />
+                    <Consent checked={depositOk} onChange={setDepositOk} error={error?.field === "depositTerms"} className="mt-4 border p-4">
+                      <span className="font-semibold text-ink">{depositTerms("it", { ...depositAmounts(evt, people), people, refundDay: refundUntil(evt, date) }).consent}</span>
+                      <span lang="en" className="mt-1 block text-[0.95rem] text-ink/65">
+                        {depositTerms("en", { ...depositAmounts(evt, people), people, refundDay: refundUntil(evt, date) }).consent}
+                      </span>
+                    </Consent>
+                  </>
+                )}
+
                 <Consent checked={privacy} onChange={setPrivacy} error={error?.field === "privacy"} className="mt-6 border p-4">
                   Acconsento all&apos;uso dei miei dati solo per gestire questa prenotazione e a ricevere su WhatsApp i messaggi che la riguardano (
                   <Link href="/privacy" target="_blank" className="underline underline-offset-2">
@@ -527,11 +596,16 @@ export function BookingWizard({
 
                 <button
                   type="submit"
-                  disabled={pending}
-                  aria-busy={sending}
+                  disabled={pending || redirecting}
+                  aria-busy={sending || redirecting}
                   className={`btn btn-dark mt-6 min-h-16 w-full text-[0.95rem] ${sending ? "py-3 normal-case tracking-normal" : "tracking-[0.1em] disabled:opacity-60"}`}
                 >
-                  {sending ? (
+                  {redirecting || (sending && deposit) ? (
+                    <span className="inline-flex items-center justify-center gap-3 text-left text-base normal-case leading-snug tracking-normal">
+                      <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-gold border-t-transparent motion-reduce:animate-none" aria-hidden />
+                      {redirecting ? "Apro la pagina di pagamento sicura…" : "Verifico i posti dell'evento…"}
+                    </span>
+                  ) : sending ? (
                     // sentence case while waiting: the longer line still fits in two rows at 320 px
                     <span className="inline-flex items-center justify-center gap-3 text-left text-base leading-snug">
                       <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-gold border-t-transparent motion-reduce:animate-none" aria-hidden />
@@ -539,6 +613,8 @@ export function BookingWizard({
                     </span>
                   ) : pending ? (
                     "Invio in corso…"
+                  ) : deposit && evt ? (
+                    depositTerms("it", { ...depositAmounts(evt, people), people, refundDay: refundUntil(evt, date) }).pay
                   ) : instant ? (
                     "Conferma prenotazione"
                   ) : (
@@ -549,7 +625,9 @@ export function BookingWizard({
                   {sending ? (waitLong ? "In attesa della risposta del ristorante. Attendi qualche secondo." : "Verifico la disponibilità del tavolo.") : ""}
                 </span>
                 <p className="mt-3 text-center text-[0.95rem] text-ink/60">
-                  {sending && waitLong
+                  {deposit
+                    ? `Paghi su Stripe, in modo sicuro: carta, Apple Pay o Google Pay. I posti restano tenuti per ${PAY_MINUTES} minuti.`
+                    : sending && waitLong
                     ? "Attendi qualche secondo, non chiudere la pagina."
                     : instant
                       ? "La prenotazione è confermata subito."
@@ -561,6 +639,30 @@ export function BookingWizard({
         </AnimatePresence>
       </div>
       <AnimatePresence>{phoneDialog && <PhoneDialog phone={(settings.phone || settings.phone2 || "").trim()} onClose={closePhoneDialog} />}</AnimatePresence>
+    </div>
+  );
+}
+
+/** Minutes the guest has to pay on Stripe (the Stripe page lasts 30; the seats are held a little longer). */
+const PAY_MINUTES = 30;
+
+/** An event with a caparra while online payments are not set up: the guest books by calling. */
+function EventByPhone({ event, dates, phone, onLeave }: { event: EventSettings; dates: string[]; phone: string; onLeave: () => void }) {
+  return (
+    <div className="border border-ink/15 bg-white">
+      <EventSummaryCard event={event} dates={dates} date={dates.length === 1 ? dates[0] : null} />
+      <div className="p-6 sm:p-8">
+        <p className="text-xl font-semibold">Per questo evento si prenota per telefono</p>
+        <p className="mt-2 text-ink/70">Chiamaci: ti teniamo il posto e ti spieghiamo come versare la caparra.</p>
+        {phone && (
+          <a href={telHref(phone)} className="btn btn-dark mt-6 w-full gap-3">
+            <IconPhone className="h-5 w-5" /> Chiama {phone}
+          </a>
+        )}
+        <button type="button" onClick={onLeave} className="btn btn-line mt-3 w-full">
+          Prenota un tavolo normale
+        </button>
+      </div>
     </div>
   );
 }

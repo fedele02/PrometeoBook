@@ -10,6 +10,8 @@ import { Card, PageTitle } from "@/components/admin/ui";
 import { STATUS } from "@/components/admin/status";
 import { IconChevron, IconGift, IconPhone, IconUsers, IconWhatsapp } from "@/components/Icons";
 import { RemoveBirthday } from "@/components/admin/RemoveBirthday";
+import { DepositChip, isAbandoned } from "@/components/admin/DepositLine";
+import { listBookingsSwept } from "@/app/gestore-prometeo-2026/bookings";
 import type { BirthdayContact, Booking, Settings } from "@/lib/types";
 
 export const metadata = { title: "Clienti" };
@@ -24,8 +26,8 @@ export default async function CustomersPage({ searchParams }: PageProps<"/gestor
   const today = romeNow().date;
 
   const r = repo();
-  const [all, settings, birthdays] = await Promise.all([
-    r.listBookings("2000-01-01", addDays(today, 400)),
+  const [listed, settings, birthdays] = await Promise.all([
+    listBookingsSwept("2000-01-01", addDays(today, 400)),
     r.getSettings(),
     // the table exists only after the 2026-10-25 migration
     r.listBirthdays().catch(async (e) => {
@@ -33,6 +35,8 @@ export default async function CustomersPage({ searchParams }: PageProps<"/gestor
       return [] as BirthdayContact[];
     }),
   ]);
+  // the history holds real bookings only: not the event bookings still being paid, nor the ones never paid
+  const all = listed.filter((b) => b.status !== "awaiting_payment" && !isAbandoned(b));
   const customers = groupCustomers(all, today);
 
   if (tel) {
@@ -257,6 +261,7 @@ function Detail({ c, today, birthday }: { c: Customer; today: string; birthday: 
                   {b.date >= today && isActive(b) && (
                     <span className="rounded-full bg-gold/15 px-2.5 py-0.5 text-xs font-semibold text-gold-light">in arrivo</span>
                   )}
+                  <DepositChip b={b} today={today} />
                 </span>
                 <span className="mt-1 flex flex-wrap items-center gap-x-3 text-cream/70">
                   <span>

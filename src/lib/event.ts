@@ -19,6 +19,8 @@ export const blankEvent = (id: string, slug: string): EventSettings => ({
   dates: [],
   service: "dinner",
   price: 0,
+  deposit_percent: 30,
+  refund_days: 2,
   max_covers_lunch: 0,
   max_covers_dinner: 0,
   only_event: false,
@@ -52,7 +54,8 @@ export function normalizeEvents(raw: { events?: unknown; event?: unknown }, seed
   const list: Partial<EventSettings>[] = Array.isArray(raw.events) ? raw.events : raw.event && typeof raw.event === "object" ? [raw.event] : seed;
   return list.map((e, i) => {
     const slug = e.slug || eventSlug(e.title ?? "") || `evento-${i + 1}`;
-    return { ...blankEvent(e.id || `evento-${i + 1}`, slug), ...e, dates: [...(e.dates ?? [])].sort() };
+    // an event saved before the caparra existed keeps working as it did: no caparra until the restaurant sets one
+    return { ...blankEvent(e.id || `evento-${i + 1}`, slug), deposit_percent: 0, ...e, dates: [...(e.dates ?? [])].sort() };
   });
 }
 

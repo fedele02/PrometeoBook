@@ -69,7 +69,8 @@ create table if not exists public.bookings (
   phone       text not null check (char_length(phone) between 6 and 25),
   email       text not null default '',
   notes       text not null default '' check (char_length(notes) <= 500),
-  status      text not null default 'pending' check (status in ('pending','confirmed','declined','cancelled')),
+  -- awaiting_payment: event booking waiting for the caparra on Stripe (holds its seats for 35 minutes)
+  status      text not null default 'pending' check (status in ('pending','confirmed','declined','cancelled','awaiting_payment')),
   source      text not null default 'web' check (source in ('web','admin')),
   -- secret of the guest's private page /prenotazione/<token>
   manage_token uuid not null default gen_random_uuid() unique,
@@ -83,11 +84,14 @@ create table if not exists public.bookings (
   -- booked with the birthday link: the offer promised in the wishes (promotions don't apply)
   birthday_offer text check (char_length(birthday_offer) <= 300),
   -- booked for an event (settings.data->'events'[].id); null = normal table
-  event_id    text
+  event_id    text,
+  -- caparra confirmatoria of an event booking, paid with Stripe (BookingPayment in src/lib/types.ts)
+  payment     jsonb
 );
 create index if not exists bookings_date_idx on public.bookings (date, time);
 create index if not exists bookings_phone_idx on public.bookings (phone, created_at);
 create index if not exists bookings_event_idx on public.bookings (event_id, date);
+create index if not exists bookings_payment_session_idx on public.bookings ((payment->>'session_id'));
 
 -- Phones and computers subscribed to the staff app's push notifications.
 create table if not exists public.push_devices (
@@ -217,7 +221,7 @@ begin
   if max_covers is not null then
     select coalesce(sum(people), 0) into v_taken
       from public.bookings
-     where date = v_date and (time < '17:00') = v_lunch and status in ('pending','confirmed');
+     where date = v_date and (time < '17:00') = v_lunch and (status in ('pending','confirmed') or (status = 'awaiting_payment' and created_at > now() - interval '35 minutes'));
     if v_taken + v_people > max_covers then
       raise exception 'SLOT_FULL';
     end if;
@@ -227,18 +231,19 @@ begin
   if v_event is not null and coalesce(v_event_max, 0) > 0 then
     select coalesce(sum(people), 0) into v_taken
       from public.bookings
-     where event_id = v_event and date = v_date and (time < '17:00') = v_lunch and status in ('pending','confirmed');
+     where event_id = v_event and date = v_date and (time < '17:00') = v_lunch and (status in ('pending','confirmed') or (status = 'awaiting_payment' and created_at > now() - interval '35 minutes'));
     if v_taken + v_people > v_event_max then
       raise exception 'EVENT_FULL';
     end if;
   end if;
 
-  insert into public.bookings (date, time, people, name, phone, email, notes, status, source, promotion, birthday_offer, event_id)
+  insert into public.bookings (date, time, people, name, phone, email, notes, status, source, promotion, birthday_offer, event_id, payment)
   values (v_date, v_time, v_people, p->>'name', p->>'phone', coalesce(p->>'email',''),
           coalesce(p->>'notes',''), coalesce(p->>'status','pending'), coalesce(p->>'source','web'),
           case when jsonb_typeof(p->'promotion') = 'object' then p->'promotion' end,
           nullif(p->>'birthday_offer', ''),
-          v_event)
+          v_event,
+          case when jsonb_typeof(p->'payment') = 'object' then p->'payment' end)
   returning * into v_row;
 
   return v_row;
@@ -267,7 +272,7 @@ begin
   select * into v_old from public.bookings where id = p_id;
   select coalesce(sum(people), 0) into v_taken
     from public.bookings
-   where date = v_date and (time < '17:00') = v_lunch and status in ('pending','confirmed') and id <> p_id;
+   where date = v_date and (time < '17:00') = v_lunch and (status in ('pending','confirmed') or (status = 'awaiting_payment' and created_at > now() - interval '35 minutes')) and id <> p_id;
   if v_taken + v_people > max_covers then
     raise exception 'SLOT_FULL';
   end if;
@@ -284,7 +289,8 @@ begin
            'before', coalesce(v_old.guest_change->'before', jsonb_build_object(
              'date', v_old.date, 'time', v_old.time, 'people', v_old.people, 'notes', v_old.notes))
          )
-   where id = p_id
+   -- only a normal table still active: event bookings (and their caparra) are never changed this way
+   where id = p_id and status in ('pending','confirmed') and event_id is null
   returning * into v_row;
 
   if v_row.id is null then

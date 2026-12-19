@@ -5,6 +5,8 @@ import { addDays, isValidDate, romeNow } from "@/lib/time";
 import { onlyEventsAt } from "@/lib/event-booking";
 import { isWhatsappAuto, whatsappByBooking } from "@/lib/whatsapp";
 import { BookingsBoard, type DayChip, type MenuOnlyBooking, type Row } from "@/components/admin/BookingsBoard";
+import { isAbandoned } from "@/components/admin/DepositLine";
+import { listBookingsSwept } from "@/app/gestore-prometeo-2026/bookings";
 
 export const metadata = { title: "Prenotazioni" };
 
@@ -17,8 +19,9 @@ export default async function BookingsPage({ searchParams }: PageProps<"/gestore
   // two years back (returning guests) and the whole bookable future (day strip)
   const from = addDays(today, -730);
   const to = addDays(today, 400);
-  const r = repo();
-  const [settings, all] = await Promise.all([r.getSettings(), r.listBookings(date < from ? date : from, date > to ? date : to)]);
+  const [settings, listed] = await Promise.all([repo().getSettings(), listBookingsSwept(date < from ? date : from, date > to ? date : to)]);
+  // event bookings never paid were never bookings: out of sight
+  const all = listed.filter((b) => !isAbandoned(b));
 
   // days with at least one booking, plus today and the selected day
   const byDay = new Map<string, DayChip>();

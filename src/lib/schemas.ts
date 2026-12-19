@@ -72,6 +72,8 @@ export const eventSchema = z
     dates: z.array(ymd).max(60),
     service: z.enum(["lunch", "dinner", "both"]),
     price: z.number().min(0, "Il prezzo non può essere negativo").max(5000),
+    deposit_percent: z.number().int().min(0, "La caparra va da 0 a 100%").max(100, "La caparra va da 0 a 100%"),
+    refund_days: z.number().int().min(1, "Il termine di rimborso va da 1 a 60 giorni prima").max(60, "Il termine di rimborso va da 1 a 60 giorni prima"),
     max_covers_lunch: z.number().int().min(0).max(1000),
     max_covers_dinner: z.number().int().min(0).max(1000),
     only_event: z.boolean(),
@@ -81,6 +83,7 @@ export const eventSchema = z
   .refine((e) => !e.enabled || e.image_url !== "", { message: "Carica la locandina prima di pubblicare", path: ["image_url"] })
   .refine((e) => !e.enabled || (e.from !== "" && e.to !== ""), { message: "Scegli il primo e l'ultimo giorno", path: ["from"] })
   .refine((e) => e.from === "" || e.to === "" || e.from <= e.to, { message: "Il primo giorno viene dopo l'ultimo", path: ["from"] })
+  .refine((e) => e.deposit_percent === 0 || e.price > 0, { message: "Per chiedere la caparra serve il prezzo a persona", path: ["deposit_percent"] })
   .refine((e) => !e.enabled || e.dates.length > 0, { message: "Aggiungi almeno una serata dell'evento prima di pubblicare", path: ["dates"] })
   // a evening can fall after the last day of publication (the poster goes off that day), never before the first
   .refine((e) => e.from === "" || e.dates.every((d) => d >= e.from), { message: "Le serate non possono cadere prima del primo giorno in cui l'evento si vede", path: ["dates"] });

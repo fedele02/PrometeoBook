@@ -14,9 +14,12 @@ import { promotionFor } from "@/lib/promotions";
 import { ADMIN_PATH } from "@/lib/pwa";
 import { adminBookingSchema, birthdaySchema, categorySchema, categoryTextSchema, dishSchema, dishTextSchema, eventSchema, eventsSchema, firstError, settingsSchema } from "@/lib/schemas";
 import type { DeclineMessage } from "@/lib/messages";
-import type { BirthdaySettings, Category, Dish, EventSettings, NotifyPrefs, Promotion, PushDevice, Settings, WhatsappKind } from "@/lib/types";
+import type { BirthdaySettings, Booking, Category, Dish, EventSettings, NotifyPrefs, Promotion, PushDevice, Settings, WhatsappKind } from "@/lib/types";
 import { sendBookingWhatsapp, type WhatsappOutcome } from "@/lib/whatsapp";
 import { logError } from "@/lib/errors";
+import { isActive } from "@/lib/customers";
+import { cancelWithDeposit } from "@/lib/payments";
+import { isValidDate } from "@/lib/time";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -70,6 +73,9 @@ async function answer(id: string, status: keyof typeof KIND_OF, decline?: Declin
     const [b, s] = await Promise.all([r.getBooking(id), r.getSettings()]);
     if (!b) return { ok: false, error: "Prenotazione non trovata" };
     if (b.status === status) return { ok: true };
+    // event bookings with a caparra: confirmed by the payment, cancelled only with an explicit choice on the money
+    if (b.status === "awaiting_payment") return { ok: false, error: "Il cliente sta pagando la caparra: la prenotazione si conferma da sola quando il pagamento va a buon fine." };
+    if (status !== "confirmed" && b.payment?.status === "paid") return { ok: false, error: "Questa prenotazione ha la caparra pagata: scegli se rimborsarla o trattenerla." };
     await r.setBookingStatus(id, status);
     const booking = { ...b, status };
     const { event, kind } = KIND_OF[status];
@@ -94,7 +100,90 @@ export async function cancelBookingAction(id: string) {
   return answer(id, "cancelled");
 }
 
-export async function deleteBookingAction(id: string) {
+/**
+ * A paid event booking cancelled by the staff: the caparra goes back to the guest (`refund`) or stays
+ * with the restaurant (cancelled late, no-show). The refund is made on Stripe before the booking changes.
+ */
+export async function cancelPaidBookingAction(id: string, refund: boolean): Promise<AnswerResult> {
+  await requireAdmin();
+  try {
+    const r = repo();
+    const [b, s] = await Promise.all([r.getBooking(id), r.getSettings()]);
+    if (!b) return { ok: false, error: "Prenotazione non trovata" };
+    if (b.status === "cancelled") return { ok: true };
+    if (!isActive(b)) return { ok: false, error: "Questa prenotazione non è attiva: non c'è niente da annullare." };
+    const res = await cancelWithDeposit(b, "staff", refund === true);
+    if (!res.ok) return res;
+    after(() => announce({ type: "cancelledByStaff", booking: res.booking }));
+    const whatsapp = await sendBookingWhatsapp("cancelled", res.booking, s);
+    return { ok: true, whatsapp };
+  } catch (e) {
+    await logError("Annullamento con caparra non salvato", e, { booking: id, refund });
+    return { ok: false, error: e instanceof Error ? e.message : "Errore imprevisto" };
+  }
+}
+
+export type CancelEveningResult =
+  | {
+      ok: true;
+      cancelled: number;
+      /** caparre given back, in cents */
+      refunded_cents: number;
+      failed: { name: string; error: string }[];
+      /** cancelled bookings whose guest did not get the WhatsApp message: the staff sends it by hand */
+      notify: Booking[];
+    }
+  | { ok: false; error: string };
+
+/**
+ * The restaurant cancels one evening of an event: every booking of that event on that day is
+ * cancelled and every caparra paid is refunded in full. Bookings still being paid are let go.
+ * The event itself is left as it is (the staff may remove the evening or switch it off).
+ */
+export async function cancelEventEveningAction(eventId: string, date: string): Promise<CancelEveningResult> {
+  await requireAdmin();
+  if (typeof eventId !== "string" || !eventId || !isValidDate(String(date))) return { ok: false, error: "Serata non valida" };
+  try {
+    const r = repo();
+    const [s, day] = await Promise.all([r.getSettings(), r.listBookings(date, date)]);
+    const list = day.filter((b) => b.event_id === eventId && (isActive(b) || b.status === "awaiting_payment"));
+    const out = { cancelled: 0, refunded_cents: 0, failed: [] as { name: string; error: string }[], notify: [] as Booking[] };
+    // one by one: a refund that fails leaves only that booking as it was
+    for (const b of list) {
+      try {
+        const res = await cancelWithDeposit(b, "staff", true);
+        if (!res.ok) {
+          out.failed.push({ name: b.name, error: res.error });
+          continue;
+        }
+        const done = res.booking;
+        if (done.payment?.status === "refunded" && b.payment?.status !== "refunded") out.refunded_cents += done.payment.deposit_cents;
+        // a booking still being paid was never confirmed to the guest: nothing to tell them (unless it got paid meanwhile)
+        if (!isActive(b) && done.payment?.status !== "refunded") continue;
+        out.cancelled++;
+        after(() => announce({ type: "cancelledByStaff", booking: done }));
+        const wa = await sendBookingWhatsapp("cancelled", done, s);
+        if (!wa.sent) out.notify.push(done);
+      } catch (e) {
+        await logError("Annullamento della serata: prenotazione non annullata", e, { booking: b.id, event: eventId, date });
+        out.failed.push({ name: b.name, error: e instanceof Error ? e.message : "Errore imprevisto" });
+      }
+    }
+    revalidatePath(`${ADMIN_PATH}/locale/eventi`);
+    return { ok: true, ...out };
+  } catch (e) {
+    await logError("Annullamento della serata non riuscito", e, { event: eventId, date });
+    return { ok: false, error: e instanceof Error ? e.message : "Errore imprevisto" };
+  }
+}
+
+export async function deleteBookingAction(id: string): Promise<ActionResult> {
+  await requireAdmin();
+  // a caparra paid on Stripe must stay traceable, whatever happened to it afterwards
+  const b = await repo().getBooking(id);
+  if (b?.payment?.paid_at) return { ok: false, error: "Prenotazione con caparra pagata: resta nello storico, non si può eliminare." };
+  // its Stripe page could still be paid: it closes on its own when the time to pay is over
+  if (b?.status === "awaiting_payment") return { ok: false, error: "Il cliente sta pagando la caparra: la prenotazione si chiude da sola se non paga." };
   return guarded(() => repo().deleteBooking(id));
 }
 

@@ -122,6 +122,9 @@ export const seedSettings: Settings = {
       dates: ["2026-11-20"],
       service: "dinner",
       price: 50,
+      // the seed event is past: no caparra (a new event proposes 30%)
+      deposit_percent: 0,
+      refund_days: 2,
       max_covers_lunch: 0,
       max_covers_dinner: 0,
       only_event: false,

@@ -1,8 +1,16 @@
 import type { Booking, BookingStatus, OnlineStatus, Settings } from "./types";
+import { PAYMENT_HOLD_MINUTES } from "./deposit";
 import { formatDateLong, romeNow, serviceLabel, toMin } from "./time";
 
 /** Bookings that hold seats: waiting for an answer or confirmed. */
 export const isActive = (b: { status: BookingStatus }) => b.status === "pending" || b.status === "confirmed";
+
+/** An event booking still inside its time to pay the caparra (same rule as the SQL functions). */
+export const isPaymentHeld = (b: { status: BookingStatus; created_at: string }, nowMs = Date.now()) =>
+  b.status === "awaiting_payment" && Date.parse(b.created_at) > nowMs - PAYMENT_HOLD_MINUTES * 60_000;
+
+/** Bookings counted against the seats: active ones, and event bookings while the caparra is being paid. */
+export const holdsSeats = (b: { status: BookingStatus; created_at: string }, nowMs = Date.now()) => isActive(b) || isPaymentHeld(b, nowMs);
 
 /** An online booking is confirmed at once up to `autoConfirmUpTo` guests; above, the staff confirms it. */
 export const onlineStatus = (s: Settings, people: number): OnlineStatus =>

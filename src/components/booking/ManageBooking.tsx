@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { cancelMyBooking, changeMyBooking, getAvailability, type Availability } from "@/app/(site)/prenota/actions";
+import { cancelMyBooking, changeMyBooking, getAvailability, resumePayment, type Availability } from "@/app/(site)/prenota/actions";
+import { bookingDepositTerms, money, PAYMENT_LABEL, refundable } from "@/lib/deposit";
+import { DepositSummary } from "./DepositBits";
 import { forgetBooking, rememberBooking } from "@/lib/guest-bookings";
 import { telHref } from "@/lib/site";
 import { capitalize, formatDateLong, romeNow } from "@/lib/time";
-import type { AppliedPromotion, BookingStatus, Settings } from "@/lib/types";
+import type { AppliedPromotion, BookingPayment, BookingStatus, Settings } from "@/lib/types";
 import { onlineStatus } from "@/lib/customers";
 import { percentLabel, promotionFor } from "@/lib/promotions";
-import { IconCalendar, IconClock, IconGift, IconPhone, IconSparkle, IconTag, IconUser, IconUsers, IconWhatsapp } from "../Icons";
+import { IconCalendar, IconCheck, IconClock, IconGift, IconPhone, IconSparkle, IconTag, IconUser, IconUsers, IconWhatsapp } from "../Icons";
 import { Calendar } from "./Calendar";
 import { Choice, ErrorBox, MorePeople, PromoNote, Slots, Title } from "./parts";
 
@@ -28,6 +30,10 @@ type GuestBooking = {
   birthdayOffer: string | null;
   /** booked for an event: its title (an event booking is not changed online, only cancelled) */
   eventTitle: string | null;
+  /** event booking with a caparra */
+  payment: BookingPayment | null;
+  /** waiting for the caparra: "HH:MM" until which the seats are held */
+  payUntil: string | null;
 };
 
 const STATUS: Record<BookingStatus, { label: string; dot: string }> = {
@@ -35,6 +41,7 @@ const STATUS: Record<BookingStatus, { label: string; dot: string }> = {
   confirmed: { label: "Confermata", dot: "bg-ok" },
   declined: { label: "Non accettata", dot: "bg-ink/40" },
   cancelled: { label: "Annullata", dot: "bg-ink/40" },
+  awaiting_payment: { label: "In attesa di pagamento", dot: "bg-gold-deep" },
 };
 
 const guests = (n: number) => `${n} ${n === 1 ? "persona" : "persone"}`;
@@ -45,6 +52,7 @@ export function ManageBooking({
   booking,
   onlyDates,
   canManage,
+  payReturn = null,
 }: {
   token: string;
   settings: Settings;
@@ -52,12 +60,20 @@ export function ManageBooking({
   /** birthday booking: the days it can be moved to */
   onlyDates: string[] | null;
   canManage: boolean;
+  /** back from Stripe: paid ("ok") or left the payment page ("annullato") */
+  payReturn?: "ok" | "annullato" | null;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"view" | "edit" | "cancel">("view");
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [today] = useState(() => romeNow().date);
   const active = booking.status === "pending" || booking.status === "confirmed";
+  const pay = booking.payment;
+  const awaiting = booking.status === "awaiting_payment";
+  // a paid caparra comes back if the guest cancels until the deadline
+  const paid = pay?.status === "paid";
+  const giveBack = !!pay && paid && refundable(pay, today);
 
   // keep the phone's list of bookings in sync with what the restaurant has
   useEffect(() => {
@@ -75,14 +91,35 @@ export function ManageBooking({
     { icon: IconWhatsapp, label: "WhatsApp", value: booking.phone },
     ...(booking.promotion ? [{ icon: IconTag, label: "Sconto", value: `${percentLabel(booking.promotion.percent)} · ${booking.promotion.name}` }] : []),
     ...(booking.birthdayOffer ? [{ icon: IconGift, label: "Compleanno", value: capitalize(booking.birthdayOffer) }] : []),
+    ...(pay && pay.status !== "awaiting" && pay.status !== "expired"
+      ? [{ icon: IconCheck, label: "Caparra", value: `${money(pay.deposit_cents)} · ${PAYMENT_LABEL[pay.status].it.replace(/^Caparra /, "")}` }]
+      : []),
   ];
+
+  const payNow = () =>
+    start(async () => {
+      const res = await resumePayment(token);
+      if (res.ok) window.location.assign(res.url);
+      else {
+        setNotice(res.error);
+        router.refresh();
+      }
+    });
 
   const cancel = () =>
     start(async () => {
       const res = await cancelMyBooking(token);
       if (res.ok) {
         setMode("view");
-        setNotice("Prenotazione annullata. Grazie per avercelo fatto sapere.");
+        setNotice(
+          awaiting
+            ? "Prenotazione annullata: non è stato addebitato nulla."
+            : giveBack
+              ? `Prenotazione annullata. La caparra di ${money(pay!.deposit_cents)} ti viene rimborsata sulla carta usata per pagare: l'accredito richiede di solito 5–10 giorni lavorativi.`
+              : paid
+                ? `Prenotazione annullata. Il termine per il rimborso era passato: la caparra di ${money(pay!.deposit_cents)} resta al ristorante.`
+                : "Prenotazione annullata. Grazie per avercelo fatto sapere.",
+        );
         router.refresh();
       } else setNotice(res.error);
     });
@@ -145,30 +182,86 @@ export function ManageBooking({
         </p>
       )}
 
-      <div className="mt-6 border-l-2 border-ink bg-paper px-4 py-4">
-        {booking.status === "pending" && (
-          <>
-            <p className="font-semibold">Questa è una richiesta, non ancora confermata.</p>
-            <p className="mt-1 text-ink/75">
-              Il ristorante ti invierà la conferma con un messaggio WhatsApp al numero{" "}
-              <span className="whitespace-nowrap font-semibold text-ink">{booking.phone}</span>.
-            </p>
-          </>
-        )}
-        {booking.status === "confirmed" && (
-          <>
-            <p className="font-semibold">Ti aspettiamo!</p>
-            <p className="mt-1 text-ink/75">Se cambia qualcosa puoi modificare o annullare la prenotazione da qui.</p>
-          </>
-        )}
-        {booking.status === "declined" && (
-          <>
-            <p className="font-semibold">Il ristorante non ha potuto accettare questa richiesta.</p>
-            <p className="mt-1 text-ink/75">Prova con un altro giorno o un altro orario: saremo felici di accoglierti.</p>
-          </>
-        )}
-        {booking.status === "cancelled" && <p className="font-semibold">Questa prenotazione è stata annullata.</p>}
-      </div>
+      {payReturn === "ok" && paid && booking.status === "confirmed" && !notice && (
+        <div role="status" className="mt-6 border-l-2 border-ok bg-ok/10 px-4 py-3">
+          <p className="font-semibold">Pagamento riuscito: la prenotazione è confermata.</p>
+          <p lang="en" className="mt-1 text-ink/70">
+            Payment successful: your booking is confirmed.
+          </p>
+          {booking.phone && <p className="mt-1 text-ink/75">Ti mandiamo la conferma su WhatsApp e Stripe ti invia la ricevuta via email.</p>}
+        </div>
+      )}
+
+      {awaiting && (
+        <div className="mt-6 border-l-2 border-gold-deep bg-paper px-4 py-4">
+          <p className="font-semibold">{payReturn === "annullato" ? "Pagamento non completato." : "Manca il pagamento della caparra."}</p>
+          <p className="mt-1 text-ink/75">
+            La prenotazione non è ancora confermata. {booking.payUntil ? `I posti restano tenuti fino alle ${booking.payUntil}.` : ""}
+          </p>
+          <p lang="en" className="mt-1 text-[0.95rem] text-ink/60">
+            Payment not completed yet: your booking is not confirmed.{booking.payUntil ? ` Seats are held until ${booking.payUntil}.` : ""}
+          </p>
+          <div className="mt-4 flex flex-col gap-3">
+            <button type="button" onClick={payNow} disabled={pending} className="btn btn-dark w-full disabled:opacity-60">
+              {pending ? "Un momento…" : pay ? `Paga la caparra di ${money(pay.deposit_cents)}` : "Completa il pagamento"}
+            </button>
+            <button type="button" onClick={cancel} disabled={pending} className="btn btn-line w-full disabled:opacity-60">
+              Annulla la prenotazione
+            </button>
+          </div>
+        </div>
+      )}
+
+      {pay && (paid || awaiting) && (
+        <DepositSummary className="mt-6" it={bookingDepositTerms("it", pay, booking.people, today)} en={bookingDepositTerms("en", pay, booking.people, today)} />
+      )}
+
+      {!awaiting && (
+        <div className="mt-6 border-l-2 border-ink bg-paper px-4 py-4">
+          {booking.status === "pending" && (
+            <>
+              <p className="font-semibold">Questa è una richiesta, non ancora confermata.</p>
+              <p className="mt-1 text-ink/75">
+                Il ristorante ti invierà la conferma con un messaggio WhatsApp al numero{" "}
+                <span className="whitespace-nowrap font-semibold text-ink">{booking.phone}</span>.
+              </p>
+            </>
+          )}
+          {booking.status === "confirmed" && (
+            <>
+              <p className="font-semibold">Ti aspettiamo!</p>
+              <p className="mt-1 text-ink/75">
+                {paid
+                  ? `A fine pasto, quando paghi il conto, la caparra di ${money(pay!.deposit_cents)} viene scalata: paghi solo il resto.`
+                  : "Se cambia qualcosa puoi modificare o annullare la prenotazione da qui."}
+              </p>
+            </>
+          )}
+          {booking.status === "declined" && (
+            <>
+              <p className="font-semibold">Il ristorante non ha potuto accettare questa richiesta.</p>
+              <p className="mt-1 text-ink/75">Prova con un altro giorno o un altro orario: saremo felici di accoglierti.</p>
+            </>
+          )}
+          {booking.status === "cancelled" && pay?.status === "expired" && (
+            <>
+              <p className="font-semibold">Il pagamento della caparra non è stato completato.</p>
+              <p className="mt-1 text-ink/75">La prenotazione non è valida e non è stato addebitato nulla. Puoi prenotare di nuovo, se ci sono ancora posti.</p>
+            </>
+          )}
+          {booking.status === "cancelled" && pay?.status !== "expired" && (
+            <>
+              <p className="font-semibold">Questa prenotazione è stata annullata.</p>
+              {pay?.status === "refunded" && (
+                <p className="mt-1 text-ink/75">
+                  La caparra di {money(pay.deposit_cents)} è stata rimborsata sulla carta usata per pagare: l&apos;accredito richiede di solito 5–10 giorni lavorativi.
+                </p>
+              )}
+              {pay?.status === "retained" && <p className="mt-1 text-ink/75">La caparra di {money(pay.deposit_cents)} è stata trattenuta dal ristorante.</p>}
+            </>
+          )}
+        </div>
+      )}
 
       {active && canManage && mode === "view" && (
         <div className="mt-6 flex flex-col gap-3">
@@ -191,12 +284,24 @@ export function ManageBooking({
             Vuoi davvero annullare?
           </p>
           <p className="mt-1 text-ink/70">I posti torneranno liberi per altri ospiti.</p>
+          {paid && pay && (
+            <p className={`mt-3 border-l-2 px-3 py-2 font-semibold ${giveBack ? "border-ok bg-ok/10" : "border-ember bg-ember/10"}`}>
+              {giveBack
+                ? `La caparra di ${money(pay.deposit_cents)} ti verrà rimborsata.`
+                : `Il termine per il rimborso è passato: la caparra di ${money(pay.deposit_cents)} resterà al ristorante.`}
+              <span lang="en" className="mt-1 block text-[0.95rem] font-normal text-ink/65">
+                {giveBack
+                  ? `Your ${money(pay.deposit_cents, "en")} deposit will be refunded.`
+                  : `The refund deadline has passed: your ${money(pay.deposit_cents, "en")} deposit will be kept by the restaurant.`}
+              </span>
+            </p>
+          )}
           <div className="mt-5 grid grid-cols-2 gap-3">
             <button type="button" onClick={() => setMode("view")} className="btn btn-line">
               No, torna indietro
             </button>
             <button type="button" onClick={cancel} disabled={pending} className="btn btn-dark disabled:opacity-60">
-              {pending ? "Un momento…" : "Sì, annulla"}
+              {pending ? "Un momento…" : paid && !giveBack ? "Sì, annulla comunque" : "Sì, annulla"}
             </button>
           </div>
         </div>
@@ -213,7 +318,7 @@ export function ManageBooking({
         </div>
       )}
 
-      {!active && (
+      {!active && !awaiting && (
         <Link href="/prenota" className="btn btn-dark mt-6 w-full">
           Prenota di nuovo
         </Link>

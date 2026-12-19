@@ -59,6 +59,7 @@ Per le notifiche push in locale servono le chiavi VAPID in `.env.local` (vedi `.
    | `RESEND_API_KEY`, `BOOKING_NOTIFY_EMAIL`, `BOOKING_FROM_EMAIL` | facoltative, email a ogni prenotazione |
    | `NEXT_PUBLIC_GOOGLE_TAG_ID`, `NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_LABEL`, `NEXT_PUBLIC_GTM_ID` | facoltative, tag di Google Ads e Google Tag Manager (`GTM-NN7ZDD77`) dopo il consenso (vedi *Google Ads*); senza, niente banner e niente Google |
    | `CRON_SECRET` | una stringa lunga a caso (es. `openssl rand -hex 32`): protegge i cron (Supabase sempre attivo, auguri di compleanno) |
+   | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | caparra degli eventi pagata con Stripe (vedi *Caparra degli eventi con Stripe*); senza, gli eventi con caparra si prenotano solo per telefono |
 
 5. **Deploy**. Alla fine apri l'indirizzo `*.vercel.app` e prova: home, menu, una prenotazione, accesso a `/gestore-prometeo-2026` con l'utente Supabase, installazione dell'app e notifica di prova (Notifiche e app → Invia una prova).
 6. **Dominio**: Project → Settings → **Domains** → aggiungi il dominio e imposta i DNS indicati da Vercel presso il registrar. Poi aggiorna `NEXT_PUBLIC_SITE_URL` con il dominio e fai **Redeploy** (Deployments → ⋯ → Redeploy).
@@ -68,6 +69,26 @@ Per le notifiche push in locale servono le chiavi VAPID in `.env.local` (vedi `.
 **Regione**: `vercel.json` fa girare il server a Francoforte (`fra1`), vicino al database Supabase (EU): ogni lettura dal database impiega pochi millisecondi invece di attraversare l'oceano. Se il progetto Supabase fosse in un'altra regione, cambia `regions` di conseguenza.
 
 Ogni `git push` su `main` pubblica automaticamente una nuova versione. Le pagine pubbliche sono statiche e si rigenerano da sole quando l'admin salva una modifica.
+
+### Sito di prova (branch `test`)
+
+Una copia del sito su un **indirizzo separato**, da far vedere al cliente prima di pubblicare: codice del branch `test`, **database di test**, Stripe in **sandbox**, nessun WhatsApp ai clienti veri. Il sito principale (`main`) non cambia.
+
+1. **Database di test**: un secondo progetto Supabase (il piano gratuito ne ammette due). Nel suo SQL Editor si esegue `supabase/schema.sql`, poi si crea l'utente admin come nel progetto reale. In `.env.local` si aggiungono `TEST_SUPABASE_URL` e `TEST_SUPABASE_SECRET_KEY` del progetto di test e si lancia `npm run copy:test`. Lo script copia dal sito reale impostazioni, eventi, promozioni e menù. **Non** copia prenotazioni, compleanni e messaggi dei clienti, e il database reale viene solo letto.
+2. **Branch**: `git push origin test`. Vercel crea un deploy *Preview* con l'indirizzo `…-git-test-….vercel.app`. In Settings → Domains si può collegare un sottodominio al branch `test`, es. `test.prometeofinedining.it` (record CNAME dal registrar).
+3. **Variabili** (Settings → Environment Variables): le stesse di Production, ma per l'ambiente **Preview** (si possono limitare al solo branch `test`) vanno cambiate queste:
+
+   | Nome | Valore su Preview |
+   |---|---|
+   | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | quelle del progetto Supabase **di test** |
+   | `NEXT_PUBLIC_SITE_URL` | l'indirizzo del sito di prova |
+   | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | chiave `sk_test_…` e webhook **sandbox** verso `https://<indirizzo di prova>/api/stripe/webhook` |
+   | `YCLOUD_API_KEY`, `YCLOUD_WHATSAPP_FROM`, `YCLOUD_WEBHOOK_SECRET` | **vuote**: nessun WhatsApp parte (l'app apre WhatsApp col testo pronto) |
+   | `NEXT_PUBLIC_GOOGLE_TAG_ID`, `NEXT_PUBLIC_GTM_ID` | **vuote**: le visite di prova non contano su Google Ads |
+4. **Accesso del cliente**: Settings → Deployment Protection. I Preview chiedono il login Vercel: va disattivato per il branch `test`, oppure si condivide un link d'accesso.
+5. Il sito di prova non si fa trovare da Google (`robots.txt` e `noindex` quando `VERCEL_ENV` non è `production`). I cron girano solo su Production.
+
+Approvato tutto: si fa il merge di `test` su `main`, si esegue la migrazione sul database **reale** e su Production si mettono le chiavi Stripe live.
 
 ### Supabase sempre attivo (cron di Vercel)
 Il piano gratuito di Supabase mette in pausa il database dopo 7 giorni senza attività. `vercel.json` fa chiamare a Vercel, ogni giorno alle 6:00 UTC, `/api/cron/keepalive`, che fa una piccola lettura sul database: niente servizi esterni. Si vede in Vercel → Project → **Settings → Cron Jobs** (lì c'è anche *Run* per provarlo). Con `CRON_SECRET` impostato risponde solo a Vercel.
@@ -192,7 +213,69 @@ Ogni evento ha: **locandina** (anche verticale, fino a 2400 px), titolo, una rig
 - **Pagina `/eventi/<slug>`** (e `/en/eventi/<slug>`): locandina con zoom, serate, servizio, prezzo, menù scritto, pulsante “Prenota” fisso in basso su cellulare. Evento concluso: resta raggiungibile con “Evento concluso”; spento o senza locandina: 404. Le pagine sono nella sitemap.
 - **Zoom** (`src/components/event/EventPoster.tsx`): schermo intero con il file originale; pizzico, doppio tocco, tasti + e − (5×), trascinamento.
 
-**Prenotazione per evento**: `/prenota?evento=<slug>` parte con evento, data e servizio già scelti (una sola serata è preselezionata, con più serate si sceglie tra le date dell'evento; con “pranzo e cena” si sceglie il servizio). Orari solo nel servizio dell'evento, **nessuna promozione**, coperti massimi per evento e servizio controllati nel database (“Evento al completo”). Il flusso resta quello normale (richiesta/conferma dello staff, verifica WhatsApp del numero): **non c'è ancora nessun pagamento né caparra** (vedi `MILESTONE_EVENTI_ACCONTO.md`). Online il cliente può solo **annullare** una prenotazione evento; per modificarla chiama il locale. In Gestione la prenotazione ha l'etichetta “Prenotazione evento · titolo”.
+**Prenotazione per evento**: `/prenota?evento=<slug>` parte con evento, data e servizio già scelti (una sola serata è preselezionata, con più serate si sceglie tra le date dell'evento; con “pranzo e cena” si sceglie il servizio). Orari solo nel servizio dell'evento, **nessuna promozione**, coperti massimi per evento e servizio controllati nel database (“Evento al completo”). Un evento **senza caparra** segue il flusso normale (richiesta/conferma dello staff, verifica WhatsApp del numero); un evento **con caparra** si paga online con Stripe (sezione seguente). Online il cliente può solo **annullare** una prenotazione evento; per modificarla chiama il locale. In Gestione la prenotazione ha l'etichetta “Prenotazione evento · titolo”.
+
+### Caparra degli eventi con Stripe
+
+Per ogni evento, in Gestione → Eventi: **Caparra, % del menù** (0 = nessuna caparra; un evento nuovo propone 30%, gli eventi salvati prima restano a 0) e **Rimborso se disdicono** *N* giorni prima della serata (1–60, proposta 2). Serve il prezzo a persona. Il form mostra un esempio calcolato (“2 persone × 50 € = 100 € → caparra 30 € online, 70 € da pagare in sala…”).
+
+Si chiama sempre **caparra confirmatoria** (art. 1385 c.c., scelta del cliente; da confermare col commercialista).
+
+**Il cliente**:
+1. Nell'ultimo passo del wizard l'**email è obbligatoria**: lì Stripe manda la ricevuta.
+2. Il **telefono non viene verificato** su WhatsApp e il modulo lo dice.
+3. Il riquadro *Caparra confirmatoria* mostra:
+   - il menù (prezzo × persone), la caparra da pagare ora e quanto resta da pagare al ristorante;
+   - le condizioni in vista, non in piccolo: la caparra non è un costo in più ed è detratta dal conto; rimborso se si disdice entro il giorno indicato (alle 23:59), dopo resta al ristorante; nessun rimborso se si viene in meno; tavolo prenotato solo a pagamento riuscito; numero non verificato;
+   - la versione inglese a un tocco (“In English”).
+4. Una **casella obbligatoria**, in italiano con l'inglese sotto, fa accettare le condizioni; data e ora dell'accettazione restano sulla prenotazione (`payment.terms_at`).
+5. Il pulsante dice “Paga la caparra di 30 € e conferma” e porta alla pagina di pagamento di **Stripe**: carta, Apple Pay e Google Pay, con lingua automatica e le condizioni ripetute in italiano e inglese sotto il pulsante. I dati della carta non passano mai dal sito.
+6. **I posti sono tenuti 30 minuti** mentre paga: la prenotazione è in stato *in attesa di pagamento*, lo staff non riceve nulla e il cliente nessun WhatsApp.
+7. **Pagato** → torna su `/prenotazione/<token>` con “Pagamento riuscito: la prenotazione è confermata” e il riepilogo della caparra. La prenotazione diventa **confermata**, lo staff riceve “Nuova prenotazione · caparra 30 € pagata” e il cliente il WhatsApp di conferma.
+8. **Non pagato** → con “indietro” su Stripe la pagina dice “Pagamento non completato”, con l'orario fino a cui i posti restano tenuti, “Paga la caparra di 30 €” (riapre la stessa pagina Stripe) e “Annulla”. Passati i 30 minuti la prenotazione si chiude da sola e i posti tornano liberi.
+9. Se riprova dallo stesso numero per lo stesso servizio, il pagamento lasciato a metà viene chiuso prima. Un indirizzo può aprire al massimo 4 pagamenti in mezz'ora, e online si prenotano con caparra al massimo 20 persone (oltre, per telefono): nessuno può tenere bloccata una serata con pagamenti mai completati.
+10. **Disdetta dalla pagina del cliente**, fino al preavviso minimo: entro il termine la caparra viene **rimborsata** su Stripe in automatico (5–10 giorni lavorativi per l'accredito); dopo resta al ristorante (*trattenuta*). Prima di confermare la pagina dice quale dei due casi si applica, in italiano e inglese. Un evento prenotato quando il termine è già passato lo dice già nel riepilogo prima del pagamento.
+
+**Stripe è la fonte di verità.** La prenotazione si conferma quando Stripe dice che il pagamento è riuscito:
+- dal **webhook** `/api/stripe/webhook`, che risponde solo a richieste con firma Stripe valida, lette sul corpo grezzo;
+- oppure quando il cliente torna sulla sua pagina, che chiede lo stato direttamente a Stripe.
+
+Ogni passaggio può arrivare due volte senza effetti:
+- lo stato cambia solo da quello atteso;
+- la sessione e il rimborso hanno una chiave di idempotenza, quindi lo stesso rimborso non parte mai due volte.
+
+Un pagamento conferma solo la prenotazione per cui è stato aperto, e solo se la sessione e l'importo esatto in euro coincidono. Un pagamento che non corrisponde, o arrivato per una prenotazione che non esiste più, viene rimborsato da solo.
+
+Se cliente e staff annullano nello stesso istante, decide il database: vince uno solo dei due. Se il rimborso su Stripe non riesce, la prenotazione torna com'era.
+
+Gli importi li calcola solo il server, in centesimi, e restano salvati sulla prenotazione com'erano al momento della prenotazione: cambiare prezzo o percentuale dell'evento non tocca chi ha già pagato.
+
+I pagamenti in sospeso scaduti si chiudono:
+- con il webhook `checkout.session.expired`;
+- all'apertura di Gestione;
+- con il cron giornaliero (`keepalive`).
+
+Un rimborso fatto a mano dalla Dashboard Stripe arriva con `charge.refunded` e segna la caparra come rimborsata.
+
+**In Gestione**:
+- Ogni prenotazione evento mostra la caparra: “Caparra 30 € pagata · da incassare in sala 70 € · rimborsabile fino a…”, oppure rimborsata o trattenuta.
+- Chi sta ancora pagando è in un riquadro a parte, “Stanno pagando la caparra”: non conta nei coperti e non è una richiesta.
+- Per annullare una prenotazione con caparra pagata lo staff deve scegliere, con una seconda conferma, “Annulla e rimborsa la caparra” oppure “Annulla e trattieni la caparra” (no-show o disdetta oltre il termine). Una prenotazione con caparra pagata non si può eliminare, così il pagamento resta tracciato.
+- Ogni evento mostra prenotazioni pagate, coperti, caparre incassate e quanto resta da incassare in sala.
+- **“Annulla la serata e rimborsa tutte le caparre”** (decisione 6: se annulla il locale, rimborso totale) chiede la serata e una conferma esplicita. Annulla tutte le prenotazioni di quell'evento in quella serata, rimborsa ogni caparra, chiude i pagamenti in corso e avvisa i clienti su WhatsApp (o prepara i messaggi da inviare a mano). L'evento non viene spento da solo.
+
+**Senza Stripe configurato** un evento con caparra resta visibile ma si prenota solo per telefono: la pagina evento e il wizard mostrano “Per prenotare questo evento chiamaci” con il numero del ristorante, e Gestione avvisa nel form.
+
+**Attivazione**:
+1. **Database**: eseguire `supabase/migrations/2026-12-19_caparra-eventi.sql` (contiene anche quella del 13/12).
+2. **Chiavi**: da Stripe → Sviluppatori → Chiavi API, copiare la chiave segreta in `STRIPE_SECRET_KEY` (`sk_test_…` in sandbox, `sk_live_…` dal vivo).
+3. **Webhook**: in Stripe → Sviluppatori → **Webhook** → *Aggiungi endpoint*, impostare:
+   - URL `https://<dominio>/api/stripe/webhook`;
+   - eventi `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired` e `charge.refunded`.
+
+   Il *Signing secret* (`whsec_…`) va in `STRIPE_WEBHOOK_SECRET`. Sandbox e account live hanno webhook e chiavi separati.
+4. **Metodi di pagamento** (Impostazioni → Pagamenti → Metodi di pagamento): attivi solo **Carte, Apple Pay, Google Pay**. Dal vivo va registrato il dominio in *Domini delle modalità di pagamento* per Apple Pay.
+5. **Prova in locale** senza Supabase: in sandbox, con la carta `4242 4242 4242 4242`, una data futura e un CVC qualsiasi. In locale il webhook non arriva, a meno di usare `stripe listen`. La pagina del cliente conferma comunque il pagamento chiedendolo a Stripe.
 
 **Solo menu evento** (interruttore per evento): nelle serate dell'evento e **solo nel suo servizio** non si accettano prenotazioni normali (il pranzo di un evento a cena resta prenotabile). Il calendario del sito segna quei giorni (“Evento”, bordo e puntino dorati); toccandoli compare la scheda dell'evento con “Vedi evento del giorno” e “Prenota il menù”. Il blocco c'è in tre punti: interfaccia, azione del server e funzione SQL `create_booking` (le telefoniche dello staff passano). Le prenotazioni normali già presenti restano valide: in Gestione → Prenotazioni un avviso “Tavoli normali in serate solo menù” le elenca, senza messaggi automatici né cancellazioni. Per gli eventi **senza** il flag il wizard normale mostra un invito non bloccante “Quella sera c'è «Titolo»: vuoi prenotare il menù?”.
 
@@ -260,7 +343,10 @@ src/lib/event-booking.ts  prenotazione per evento: controlli, capienza, blocco s
 src/components/event/  hero, popup, barra, lista sopra il menu, pagina evento e zoom della locandina
 src/lib/birthday.ts    consenso, date, giorni del link e calcolo degli auguri di compleanno
 src/lib/birthday-booking.ts  link personale /auguri/<codice>: stato del link e giorni di una prenotazione di compleanno
-src/lib/guess-guard.ts limite ai codici sbagliati (link /p/ e /auguri/)
+src/lib/guess-guard.ts limite ai codici sbagliati (link /p/ e /auguri/) e ai pagamenti aperti per indirizzo
+src/lib/deposit.ts     caparra: importi, termine di rimborso e testi IT/EN delle condizioni (da approvare)
+src/lib/payments.ts    Stripe Checkout: apertura, conferma, scadenza, rimborso (solo server)
+src/app/api/stripe/    webhook Stripe (pagamento riuscito, sessione scaduta, rimborso)
 src/lib/errors.ts      log errori: src/instrumentation.ts (server), src/instrumentation-client.ts → /api/log-error (browser), logError() (errori gestiti)
 src/lib/pwa.ts         percorso, nome e immagini dell'app Gestione
 supabase/schema.sql    database (nuova installazione) · supabase/migrations/ per i database esistenti
@@ -319,6 +405,13 @@ Testi scritti da noi (da far approvare al cliente): la descrizione della sala, i
 - **Privacy e YCloud**: chiedere a YCloud il contratto per il trattamento dei dati (DPA, GDPR) e completare l'informativa.
 - **Promozioni e compleanni**: eseguire `supabase/migrations/2026-10-25_promozioni-compleanni.sql`; le promozioni (sconti, orari, condizioni) e l'offerta di compleanno le decide e le scrive il ristorante in Gestione, il sito non ne inventa nessuna; eseguire anche `2026-10-26_link-compleanno.sql`; modello degli auguri `_v3` inviato a Meta il 26/10/2026 (`_v2` ritirato: non scriveva i giorni validi), in attesa di approvazione come gli altri 4 (`npm run whatsapp -- check`); webhook per lo STOP già aggiornato. Approvare col cliente la regola del documento d'identità e il testo della pagina `/auguri/`.
 - **Traduzione del menu**: eseguire `supabase/migrations/2026-10-28_menu-traduzioni.sql` prima di usare Esporta/Importa; poi far tradurre il menu e far rileggere le traduzioni a qualcuno del ristorante (soprattutto ingredienti e allergeni).
-- **Eventi**: eseguire `supabase/migrations/2026-12-13_prenotazioni-evento.sql` su Supabase prima di usare le prenotazioni evento (poi provare una prenotazione evento e il blocco “Solo menu evento”: la funzione SQL non è stata ancora eseguita su un database reale). Locandine, titoli, dettagli, menù, prezzi e serate li carica e li scrive il ristorante. Etichette e messaggi fissi scritti da noi, **da approvare**: “Prenota il tuo posto”, “Scopri il menù”, “Scopri l'evento”, “Posti limitati” e la sua nota, conto alla rovescia (“È oggi”, “Mancano N giorni”), “Evento concluso”, “Pranzo / Cena / Pranzo e cena”, il pannello “Per questa sera è disponibile solo il menù «Titolo»” con “Vedi evento del giorno” e “Prenota il menù”, l'invito “Quella sera c'è «Titolo»: vuoi prenotare il menù?”, “Evento al completo”, “Per modificare la prenotazione di un evento chiamaci.”, “Tavoli normali in serate solo menù” e le etichette del carosello (in `src/components/event/eventText.ts` e `src/components/booking/EventBits.tsx`). Controllare su cellulare (320–430 px) hero, calendario e barra fissa dell'evento. **Caparra e pagamento non sono attivi**: restano nella milestone.
-- **Messaggi WhatsApp delle prenotazioni evento**: con i modelli attuali la conferma dice solo giorno, ora e persone; un modello con titolo, menù e prezzo si farà con la caparra.
+- **Eventi**: eseguire `supabase/migrations/2026-12-19_caparra-eventi.sql` su Supabase (contiene anche `2026-12-13_prenotazioni-evento.sql`) prima di usare le prenotazioni evento (poi provare una prenotazione evento e il blocco “Solo menu evento”: la funzione SQL non è stata ancora eseguita su un database reale). Locandine, titoli, dettagli, menù, prezzi e serate li carica e li scrive il ristorante. Etichette e messaggi fissi scritti da noi, **da approvare**: “Prenota il tuo posto”, “Scopri il menù”, “Scopri l'evento”, “Posti limitati” e la sua nota, conto alla rovescia (“È oggi”, “Mancano N giorni”), “Evento concluso”, “Pranzo / Cena / Pranzo e cena”, il pannello “Per questa sera è disponibile solo il menù «Titolo»” con “Vedi evento del giorno” e “Prenota il menù”, l'invito “Quella sera c'è «Titolo»: vuoi prenotare il menù?”, “Evento al completo”, “Per modificare la prenotazione di un evento chiamaci.”, “Tavoli normali in serate solo menù” e le etichette del carosello (in `src/components/event/eventText.ts` e `src/components/booking/EventBits.tsx`). Controllare su cellulare (320–430 px) hero, calendario e barra fissa dell'evento.
+- **Caparra (Stripe)**:
+  - **Testi da approvare** con il cliente e il commercialista: le condizioni della caparra in italiano e inglese, il riquadro della pagina evento e il nome stesso “caparra confirmatoria” (`src/lib/deposit.ts`, `src/components/event/EventPage.tsx`). Restano scritti da noi e **da approvare**: la casella di accettazione, i messaggi della pagina del cliente (“Pagamento riuscito…”, “Pagamento non completato…”, rimborso/trattenuta), “Per questo evento si prenota per telefono” e i testi della caparra in Gestione.
+  - **Punto aperto**: il caso del locale che annulla. L'art. 1385 c.c. prevede il doppio della caparra; il sito rimborsa la caparra intera e la formula va decisa con il commercialista.
+  - **Commissioni Stripe**: decidere se assorbirle (decisione 9).
+  - **Attivazione**: account Stripe dal vivo intestato al ristorante (P.IVA, IBAN, documento), chiavi e webhook live su Vercel, dominio per Apple Pay.
+  - **WhatsApp**: la conferma e l'annullamento usano i modelli attuali, che non parlano della caparra. Un modello con caparra e saldo in sala va scritto e approvato da Meta.
+  - **Ricevuta**: quella di Stripe non è un documento fiscale; la registrazione degli incassi va chiesta al commercialista.
+- **Messaggi WhatsApp delle prenotazioni evento**: con i modelli attuali la conferma dice solo giorno, ora e persone; serve un modello con titolo, caparra pagata e saldo in sala (da approvare da Meta).
 - **Diritti sulle foto**: sono foto pubblicate dal ristorante; confermare con il cliente che si possano usare sul sito (e chi ne è l'autore).

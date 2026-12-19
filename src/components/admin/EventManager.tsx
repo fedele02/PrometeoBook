@@ -10,6 +10,9 @@ import { ADMIN_PATH } from "@/lib/pwa";
 import { addDays, capitalize, formatDateLong } from "@/lib/time";
 import type { EventService, EventSettings, Settings } from "@/lib/types";
 import { IconChevron, IconEdit, IconImage, IconPlus, IconTrash } from "../Icons";
+import { money, needsDeposit } from "@/lib/deposit";
+import { DepositFields } from "./DepositFields";
+import { EventCancel, type EveningStats } from "./EventCancel";
 import { ImagePicker, POSTER_SIDE } from "./ImagePicker";
 import { Card, FieldLabel, PageTitle, Toggle, iconBtn, smallInput, useToast } from "./ui";
 
@@ -32,7 +35,24 @@ const SERVICES: { value: EventService; label: string; hint: string }[] = [
 const newId = () => `evento-${crypto.randomUUID().slice(0, 8)}`;
 
 /** Gestione → Eventi: the list of events and the form of each (poster, evenings, service, menu). */
-export function EventManager({ initial, settings, today }: { initial: EventSettings[]; settings: Settings; today: string }) {
+export function EventManager({
+  initial,
+  settings,
+  today,
+  stripe,
+  waAuto,
+  stats,
+}: {
+  initial: EventSettings[];
+  settings: Settings;
+  today: string;
+  /** Stripe configured: events with a caparra can be booked online */
+  stripe: boolean;
+  /** WhatsApp messages go out on their own */
+  waAuto: boolean;
+  /** each event's bookings, evening by evening */
+  stats: Record<string, EveningStats[]>;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [events, setEvents] = useState(initial);
@@ -89,7 +109,7 @@ export function EventManager({ initial, settings, today }: { initial: EventSetti
 
       <div className="space-y-4">
         {editing && !exists(editing.id) && (
-          <Editor value={editing} onChange={setEditing} onCancel={() => setEditing(null)} onSave={save} busy={busy} today={today} settings={settings} events={events} />
+          <Editor value={editing} onChange={setEditing} onCancel={() => setEditing(null)} onSave={save} busy={busy} today={today} settings={settings} events={events} stripe={stripe} />
         )}
 
         {events.length === 0 && !editing && (
@@ -103,13 +123,17 @@ export function EventManager({ initial, settings, today }: { initial: EventSetti
           {events.map((e, i) =>
             editing?.id === e.id ? (
               <li key={e.id}>
-                <Editor value={editing} onChange={setEditing} onCancel={() => setEditing(null)} onSave={save} busy={busy} today={today} settings={settings} events={events} />
+                <Editor value={editing} onChange={setEditing} onCancel={() => setEditing(null)} onSave={save} busy={busy} today={today} settings={settings} events={events} stripe={stripe} />
               </li>
             ) : (
               <EventItem
                 key={e.id}
                 e={e}
                 today={today}
+                stripe={stripe}
+                waAuto={waAuto}
+                settings={settings}
+                evenings={stats[e.id] ?? []}
                 busy={busy}
                 first={i === 0}
                 last={i === events.length - 1}
@@ -133,6 +157,10 @@ export function EventManager({ initial, settings, today }: { initial: EventSetti
 function EventItem({
   e,
   today,
+  stripe,
+  waAuto,
+  settings,
+  evenings,
   busy,
   first,
   last,
@@ -145,6 +173,10 @@ function EventItem({
 }: {
   e: EventSettings;
   today: string;
+  stripe: boolean;
+  waAuto: boolean;
+  settings: Settings;
+  evenings: EveningStats[];
   busy: boolean;
   first: boolean;
   last: boolean;
@@ -156,8 +188,12 @@ function EventItem({
   onRemove: () => void;
 }) {
   const [asking, setAsking] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const st = STATE[eventState(e, today)];
   const title = e.title || "Evento senza titolo";
+  const deposit = needsDeposit(e);
+  // evenings still to come with someone booked: the restaurant can call them off
+  const cancellable = evenings.filter((x) => x.date >= today && x.bookings + x.paying > 0);
   return (
     <li className="rounded-lg border border-white/[0.07] bg-ink-2 p-4 md:p-5">
       <div className="flex items-start gap-4">
@@ -173,7 +209,9 @@ function EventItem({
           <p className="mt-1 text-sm text-cream/75">
             {SERVICE_NAME[e.service]}
             {e.price > 0 && ` · ${e.price.toLocaleString("it-IT")} € a persona`}
+            {deposit && ` · caparra ${e.deposit_percent}%`}
           </p>
+          {deposit && !stripe && e.enabled && <p className="text-sm font-semibold text-ember">Non prenotabile dal sito: pagamenti online non attivi</p>}
           <p className="text-sm text-cream/60">
             {e.dates.length ? e.dates.map((d) => capitalize(formatDateLong(d))).join(" · ") : "Nessuna serata scelta"}
           </p>
@@ -181,6 +219,17 @@ function EventItem({
         </div>
         <Toggle checked={e.enabled} onChange={onToggle} disabled={busy} />
       </div>
+      <EventBookings evenings={evenings} deposit={deposit} />
+      {cancellable.length > 0 && (
+        <>
+          <button type="button" onClick={() => setCancelling(true)} className="mt-3 min-h-11 text-left text-sm font-semibold text-ember underline underline-offset-4">
+            {cancellable.some((x) => x.paid > 0) ? "Annulla la serata e rimborsa tutte le caparre" : "Annulla la serata"}
+          </button>
+          {cancelling && (
+            <EventCancel open onClose={() => setCancelling(false)} eventId={e.id} title={title} evenings={cancellable} settings={settings} waAuto={waAuto} />
+          )}
+        </>
+      )}
       {asking ? (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
           <span className="flex-1 text-sm">Eliminare l&apos;evento? Le prenotazioni già fatte restano.</span>
@@ -214,6 +263,66 @@ function EventItem({
   );
 }
 
+/**
+ * The event's bookings at a glance: totals (with the money of the caparre) and, with several
+ * evenings, one line per evening. Only real bookings: the ones being paid are counted apart.
+ */
+function EventBookings({ evenings, deposit }: { evenings: EveningStats[]; deposit: boolean }) {
+  const booked = evenings.filter((x) => x.bookings + x.paying > 0);
+  const sum = (k: "bookings" | "covers" | "paid" | "deposit_cents" | "rest_cents" | "paying") => booked.reduce((n, x) => n + x[k], 0);
+  const withMoney = deposit || sum("paid") > 0;
+  const tiles = [
+    withMoney ? { label: "Pagate", value: String(sum("paid")) } : { label: "Prenotazioni", value: String(sum("bookings")) },
+    { label: "Coperti", value: String(sum("covers")) },
+    ...(withMoney
+      ? [
+          { label: "Caparre incassate", value: money(sum("deposit_cents")) },
+          { label: "Resto dei menù", value: money(sum("rest_cents")) },
+        ]
+      : []),
+  ];
+  const paying = sum("paying");
+
+  return (
+    <div className="mt-3 border-t border-white/[0.06] pt-3">
+      <p className="text-[0.7rem] font-bold uppercase tracking-[0.22em] text-gold">Prenotazioni</p>
+      {booked.length === 0 ? (
+        <p className="mt-1 text-sm text-cream/55">Ancora nessuna prenotazione.</p>
+      ) : (
+        <>
+          <dl className={`mt-2 grid gap-2 ${tiles.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"}`}>
+            {tiles.map((t) => (
+              <div key={t.label} className="rounded-md bg-white/[0.04] px-3 py-2">
+                <dt className="text-xs text-cream/55">{t.label}</dt>
+                <dd className="text-lg font-bold tabular-nums">{t.value}</dd>
+              </div>
+            ))}
+          </dl>
+          {withMoney && sum("bookings") > sum("paid") && (
+            <p className="mt-1.5 text-xs text-cream/50">
+              Altre {sum("bookings") - sum("paid")} senza caparra: contate nei coperti, non negli importi.
+            </p>
+          )}
+          {booked.length > 1 && (
+            <ul className="mt-2 divide-y divide-white/[0.06] text-sm">
+              {booked.map((x) => (
+                <li key={x.date} className="flex flex-wrap items-baseline gap-x-2 py-1.5">
+                  <span className="font-semibold">{capitalize(formatDateLong(x.date))}</span>
+                  <span className="text-cream/65">
+                    {x.bookings} pren. · {x.covers} cop.
+                    {x.paid > 0 && ` · caparre ${money(x.deposit_cents)} · in sala ${money(x.rest_cents)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {paying > 0 && <p className="mt-1.5 text-xs text-cream/50">{paying === 1 ? "1 cliente sta pagando la caparra adesso" : `${paying} clienti stanno pagando la caparra adesso`}.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
 /* ---------- form ---------- */
 
 function Editor({
@@ -225,6 +334,7 @@ function Editor({
   today,
   settings,
   events,
+  stripe,
 }: {
   value: EventSettings;
   onChange: (e: EventSettings) => void;
@@ -234,6 +344,7 @@ function Editor({
   today: string;
   settings: Settings;
   events: EventSettings[];
+  stripe: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [newDate, setNewDate] = useState("");
@@ -262,8 +373,11 @@ function Editor({
     if (clean.from && clean.dates.some((d) => d < clean.from)) return setError("Le serate non possono cadere prima del primo giorno in cui l'evento si vede.");
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(clean.slug)) return setError("L'indirizzo della pagina può avere solo lettere minuscole, numeri e trattini.");
     if (others.some((x) => x.slug === clean.slug)) return setError("Un altro evento ha già questo indirizzo di pagina: cambialo.");
+    if (clean.deposit_percent > 0 && clean.price <= 0) return setError("Per chiedere la caparra serve il prezzo a persona (oppure metti la caparra a 0).");
+    if (clean.deposit_percent > 0 && clean.refund_days < 1) return setError("Scegli entro quanti giorni prima della serata la caparra viene rimborsata (da 1 a 60).");
     setError(null);
-    onSave(clean);
+    // without a caparra the refund days don't matter, but they must stay valid
+    onSave({ ...clean, refund_days: Math.max(1, clean.refund_days) });
   };
 
   const numberField = (key: "max_covers_lunch" | "max_covers_dinner") => (
@@ -406,6 +520,8 @@ function Editor({
             </FieldLabel>
           )}
         </div>
+
+        <DepositFields e={e} up={up} stripe={stripe} today={today} />
 
         <div className="space-y-4">
           <FieldLabel label="Menù (italiano)" hint="Facoltativo. Una voce per riga: scrivilo come deve comparire, nulla viene aggiunto dal sito">

@@ -1,4 +1,4 @@
-import type { BirthdayContact, Booking, BookingChange, BookingStatus, Category, Dish, ErrorLog, MenuData, NewBooking, OnlineStatus, PushDevice, Settings, WhatsappMessage, WhatsappStatus } from "../types";
+import type { BirthdayContact, Booking, BookingChange, BookingPayment, BookingStatus, Category, Dish, ErrorLog, MenuData, NewBooking, OnlineStatus, PaymentStatus, PushDevice, Settings, WhatsappMessage, WhatsappStatus } from "../types";
 
 export class SlotFullError extends Error {
   /** true when the seats of an event (not of the whole service) are gone */
@@ -53,6 +53,11 @@ export interface Repo {
    */
   changeBooking(id: string, change: BookingChange, status: OnlineStatus, maxCovers: number): Promise<Booking>;
   setBookingStatus(id: string, status: BookingStatus): Promise<void>;
+  /**
+   * Saves the caparra of an event booking and, when given, its new status. With `from`, only if the
+   * caparra is still in that state (webhooks may arrive twice): returns null when nothing changed.
+   */
+  setBookingPayment(id: string, payment: BookingPayment, status?: BookingStatus, from?: PaymentStatus): Promise<Booking | null>;
   deleteBooking(id: string): Promise<void>;
   countBookingsByPhone(phone: string, sinceIso: string): Promise<number>;
   /**

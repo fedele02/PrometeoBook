@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { phoneKey } from "../customers";
+import { holdsSeats, phoneKey } from "../customers";
 import { withEvents } from "../event";
 import { seedSettings } from "../seed";
 import type { BirthdayContact, Booking, Category, Dish, ErrorLog, PushDevice, Settings, WhatsappMessage } from "../types";
@@ -111,11 +111,12 @@ export function supabaseRepo(): Repo {
       return (res.data as Booking | null) ?? null;
     },
     async coversByTime(date, ignoreId) {
-      let q = db.from("bookings").select("time, people").eq("date", date).in("status", ["pending", "confirmed"]);
+      // event bookings waiting for the caparra hold their seats for a while (same rule as create_booking)
+      let q = db.from("bookings").select("time, people, status, created_at").eq("date", date).in("status", ["pending", "confirmed", "awaiting_payment"]);
       if (ignoreId) q = q.neq("id", ignoreId);
-      const rows = check(await q);
+      const rows = check(await q) as Pick<Booking, "time" | "people" | "status" | "created_at">[];
       const out: Record<string, number> = {};
-      for (const r of rows as { time: string; people: number }[]) out[r.time] = (out[r.time] ?? 0) + r.people;
+      for (const r of rows) if (holdsSeats(r)) out[r.time] = (out[r.time] ?? 0) + r.people;
       return out;
     },
     async createBooking(b, maxCovers, eventMax) {
@@ -141,6 +142,13 @@ export function supabaseRepo(): Repo {
     },
     async setBookingStatus(id, status) {
       check(await db.from("bookings").update({ status, guest_change: null }).eq("id", id));
+    },
+    async setBookingPayment(id, payment, status, from) {
+      let q = db.from("bookings").update({ payment, ...(status ? { status, guest_change: null } : {}) }).eq("id", id);
+      // only from the expected state: a webhook arriving twice changes nothing the second time
+      if (from) q = q.eq("payment->>status", from);
+      const rows = check(await q.select("*")) as Booking[];
+      return rows[0] ?? null;
     },
     async deleteBooking(id) {
       check(await db.from("bookings").delete().eq("id", id));

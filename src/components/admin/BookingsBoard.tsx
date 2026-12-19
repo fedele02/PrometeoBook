@@ -15,6 +15,8 @@ import { IconCalendar, IconChevron, IconNote, IconPhone, IconPlus, IconUsers, Ic
 import { GuestChange } from "./GuestChange";
 import { eventById } from "@/lib/event-booking";
 import { BirthdayChip, BirthdayLine, EventChip, EventLine, PromoChip, PromoLine } from "./PromoLine";
+import { DepositChip, DepositLine, paymentDeadline } from "./DepositLine";
+import { PaidCancel } from "./PaidCancel";
 import { PhoneBookingModal } from "./PhoneBookingModal";
 import { RequestCard } from "./RequestCard";
 import { STATUS } from "./status";
@@ -137,7 +139,7 @@ export function BookingsBoard({
         </div>
       )}
 
-      <Timeline rows={rows} service={current?.label ?? service} isToday={date === today} settings={settings} waAuto={waAuto} />
+      <Timeline rows={rows} service={current?.label ?? service} isToday={date === today} today={today} settings={settings} waAuto={waAuto} />
 
       <PhoneBookingModal
         key={date}
@@ -308,11 +310,27 @@ function Capacity({ rows, service, settings }: { rows: Row[]; service: DayServic
 
 /* ---------- who is coming: timeline ------------------------------------ */
 
-function Timeline({ rows, service, isToday, settings, waAuto }: { rows: Row[]; service: ServiceName; isToday: boolean; settings: Settings; waAuto: boolean }) {
+function Timeline({
+  rows,
+  service,
+  isToday,
+  today,
+  settings,
+  waAuto,
+}: {
+  rows: Row[];
+  service: ServiceName;
+  isToday: boolean;
+  today: string;
+  settings: Settings;
+  waAuto: boolean;
+}) {
   const [showLost, setShowLost] = useState(false);
   const inService = rows.filter((b) => serviceLabel(b.time) === service).sort((a, b) => a.time.localeCompare(b.time) || a.created_at.localeCompare(b.created_at));
   const active = inService.filter(isActive);
-  const lost = inService.filter((b) => !isActive(b));
+  // event bookings whose caparra is being paid: not bookings yet, only a note under the list
+  const paying = inService.filter((b) => b.status === "awaiting_payment");
+  const lost = inService.filter((b) => b.status === "cancelled" || b.status === "declined");
   const covers = active.reduce((n, b) => n + b.people, 0);
   const title = isToday ? (service === "Cena" ? "In sala stasera" : "In sala oggi a pranzo") : `In sala · ${service.toLowerCase()}`;
 
@@ -331,10 +349,12 @@ function Timeline({ rows, service, isToday, settings, waAuto }: { rows: Row[]; s
         <ol className="relative mt-4">
           <span className="absolute bottom-6 left-[3.75rem] top-3 w-0.5 bg-white/10" aria-hidden />
           {active.map((b, i) => (
-            <TimelineRow key={b.id} b={b} showTime={i === 0 || active[i - 1].time !== b.time} settings={settings} waAuto={waAuto} />
+            <TimelineRow key={b.id} b={b} showTime={i === 0 || active[i - 1].time !== b.time} today={today} settings={settings} waAuto={waAuto} />
           ))}
         </ol>
       )}
+
+      {paying.length > 0 && <PayingList list={paying} settings={settings} />}
 
       {lost.length > 0 && (
         <div className="mt-4">
@@ -344,7 +364,7 @@ function Timeline({ rows, service, isToday, settings, waAuto }: { rows: Row[]; s
           {showLost && (
             <ol className="mt-2">
               {lost.map((b) => (
-                <TimelineRow key={b.id} b={b} showTime settings={settings} waAuto={waAuto} />
+                <TimelineRow key={b.id} b={b} showTime today={today} settings={settings} waAuto={waAuto} />
               ))}
             </ol>
           )}
@@ -354,7 +374,30 @@ function Timeline({ rows, service, isToday, settings, waAuto }: { rows: Row[]; s
   );
 }
 
-function TimelineRow({ b, showTime, settings, waAuto }: { b: Row; showTime: boolean; settings: Settings; waAuto: boolean }) {
+/** Guests paying the caparra right now: their seats are held for a few minutes, then let go on their own. */
+function PayingList({ list, settings }: { list: Row[]; settings: Settings }) {
+  return (
+    <div className="mt-4 rounded-xl border border-dashed border-white/15 px-4 py-3">
+      <p className="text-sm font-semibold text-cream/70">Stanno pagando la caparra · {list.length}</p>
+      <p className="text-xs text-cream/50">Non sono ancora prenotazioni: diventano confermate quando il pagamento va a buon fine, altrimenti spariscono da sole.</p>
+      <ul className="mt-2 space-y-1.5 text-sm text-cream/65">
+        {list.map((b) => (
+          <li key={b.id} id={`row-${b.id}`} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+            <span className="font-semibold tabular-nums text-cream/75">{b.time}</span>
+            <span className="min-w-0 truncate">{b.name}</span>
+            <span className="inline-flex items-center gap-1">
+              <IconUsers className="h-3.5 w-3.5" /> {b.people}
+            </span>
+            {b.event_id && <span className="truncate text-xs text-cream/50">{eventById(settings.events, b.event_id)?.title || "Evento"}</span>}
+            <span className="text-xs text-cream/50">· scade alle {paymentDeadline(b)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function TimelineRow({ b, showTime, today, settings, waAuto }: { b: Row; showTime: boolean; today: string; settings: Settings; waAuto: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -363,6 +406,9 @@ function TimelineRow({ b, showTime, settings, waAuto }: { b: Row; showTime: bool
   const st = STATUS[b.status];
   const pending = b.status === "pending";
   const gone = !isActive(b);
+  const paid = b.payment?.status === "paid" ? b.payment : null;
+  // a booking whose caparra was paid stays on record (refunded or kept): never deleted
+  const moneyMoved = !!b.payment?.paid_at;
 
   const waFailed = b.wa.some((m) => m.status === "failed");
 
@@ -392,6 +438,7 @@ function TimelineRow({ b, showTime, settings, waAuto }: { b: Row; showTime: bool
               {b.visits > 0 && <span className="text-xs font-semibold text-gold-light">{b.visits + 1}ª visita</span>}
               {b.source === "admin" && <span className="text-xs text-cream/50">telefonica</span>}
               {b.event_id && <EventChip title={eventById(settings.events, b.event_id)?.title || "Evento"} />}
+              <DepositChip b={b} today={today} />
               {b.promotion && <PromoChip p={b.promotion} />}
               {b.birthday_offer && <BirthdayChip />}
               {waFailed && <span className="rounded-full bg-ember/20 px-2.5 py-0.5 text-xs font-semibold text-ember">WhatsApp non inviato</span>}
@@ -415,6 +462,7 @@ function TimelineRow({ b, showTime, settings, waAuto }: { b: Row; showTime: bool
         {open && (
           <div className="space-y-3 border-t border-white/[0.06] px-3 pb-3 pt-3 text-sm">
             {b.event_id && <EventLine title={eventById(settings.events, b.event_id)?.title || "Evento"} />}
+            <DepositLine b={b} today={today} />
             {b.promotion && <PromoLine p={b.promotion} />}
             {b.birthday_offer && <BirthdayLine offer={b.birthday_offer} />}
             <p className="text-cream/70">{b.history}</p>
@@ -444,7 +492,10 @@ function TimelineRow({ b, showTime, settings, waAuto }: { b: Row; showTime: bool
               </button>
             )}
             {b.status === "confirmed" &&
-              (confirming ? (
+              (confirming && paid ? (
+                // a paid caparra: the staff must say whether it goes back to the guest
+                <PaidCancel b={b} p={paid} settings={settings} today={today} onClose={() => setConfirming(false)} />
+              ) : confirming ? (
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => setConfirming(false)} className="btn btn-line min-h-11 text-xs text-cream/85">
                     No
@@ -473,6 +524,7 @@ function TimelineRow({ b, showTime, settings, waAuto }: { b: Row; showTime: bool
                 </button>
               ))}
             {gone &&
+              !moneyMoved &&
               (confirming ? (
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => setConfirming(false)} className="btn btn-line min-h-11 text-xs text-cream/85">

@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { repo } from "./data";
+import { money } from "./deposit";
 import { notifyNewBooking } from "./notify";
 import { logError } from "./errors";
 import { ADMIN_PATH } from "./pwa";
@@ -26,6 +27,13 @@ const shortDate = (d: string) => {
   return `${p.wd} ${p.day} ${p.month}`;
 };
 const guests = (n: number) => `${n} ${n === 1 ? "persona" : "persone"}`;
+/** What happened to the caparra of a cancelled event booking. */
+const depositNote = (b: Booking) =>
+  b.payment?.status === "refunded"
+    ? `\nCaparra ${money(b.payment.deposit_cents)} rimborsata`
+    : b.payment?.status === "retained"
+      ? `\nCaparra ${money(b.payment.deposit_cents)} trattenuta`
+      : "";
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 function describe(e: BookingEvent): { group: keyof NotifyPrefs; title: string; body: string } {
@@ -42,7 +50,7 @@ function describe(e: BookingEvent): { group: keyof NotifyPrefs; title: string; b
       return {
         group: "requests",
         title: `Nuova prenotazione · ${b.name}`,
-        body: `${guests(b.people)} · ${when} (${serviceLabel(b.time).toLowerCase()}) · confermata in automatico${b.notes ? `\n«${clip(b.notes, 70)}»` : ""}`,
+        body: `${guests(b.people)} · ${when} (${serviceLabel(b.time).toLowerCase()}) · ${b.payment?.status === "paid" ? `caparra ${money(b.payment.deposit_cents)} pagata` : "confermata in automatico"}${b.notes ? `\n«${clip(b.notes, 70)}»` : ""}`,
       };
     case "changed": {
       const was = e.before;
@@ -59,14 +67,14 @@ function describe(e: BookingEvent): { group: keyof NotifyPrefs; title: string; b
       return {
         group: "cancellations",
         title: `Annullata · ${b.name}`,
-        body: `Il cliente ha annullato: ${b.people} ${b.people === 1 ? "posto liberato" : "posti liberati"}\n${when}`,
+        body: `Il cliente ha annullato: ${b.people} ${b.people === 1 ? "posto liberato" : "posti liberati"}\n${when}${depositNote(b)}`,
       };
     case "accepted":
       return { group: "staff", title: `Accettata · ${b.name}`, body: `Confermata da un collega · ${guests(b.people)}, ${when}` };
     case "declined":
       return { group: "staff", title: `Rifiutata · ${b.name}`, body: `Rifiutata da un collega · ${guests(b.people)}, ${when}` };
     case "cancelledByStaff":
-      return { group: "staff", title: `Annullata · ${b.name}`, body: `Annullata da un collega · ${guests(b.people)}, ${when}` };
+      return { group: "staff", title: `Annullata · ${b.name}`, body: `Annullata da un collega · ${guests(b.people)}, ${when}${depositNote(b)}` };
     case "phoneBooking":
       return { group: "staff", title: `Telefonica · ${b.name}`, body: `Aggiunta da un collega · ${guests(b.people)}, ${when}` };
   }

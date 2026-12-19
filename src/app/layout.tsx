@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Cinzel, Cormorant_Garamond, Hanken_Grotesk } from "next/font/google";
-import { SITE_URL } from "@/lib/site";
+import { IS_PREVIEW, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const cinzel = Cinzel({ variable: "--font-cinzel", subsets: ["latin"], weight: ["400"] });
@@ -29,6 +29,8 @@ export const metadata: Metadata = {
     siteName: "Prometeo Fine Dining",
     images: [{ url: "/img/og-image.jpg", width: 1200, height: 630 }],
   },
+  // the test site (Vercel preview) never ends up on Google
+  ...(IS_PREVIEW ? { robots: { index: false, follow: false } } : {}),
 };
 
 export const viewport: Viewport = {

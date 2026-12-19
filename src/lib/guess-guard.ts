@@ -33,3 +33,22 @@ export function miss(ip: string) {
   else misses.set(ip, { since: Date.now(), n: 1 });
   if (misses.size > 5000) misses.clear();
 }
+
+/*
+ * Event bookings waiting for the caparra hold their seats for half an hour: a few per address only,
+ * so nobody can keep an evening full by opening payments they never complete.
+ */
+const MAX_HOLDS = 4;
+const holds = new Map<string, number[]>();
+
+/** This address already has too many payments opened in the last half hour. */
+export function tooManyHolds(ip: string, now = Date.now()) {
+  const recent = (holds.get(ip) ?? []).filter((t) => now - t < 30 * 60_000);
+  holds.set(ip, recent);
+  return recent.length >= MAX_HOLDS;
+}
+
+export function countHold(ip: string, now = Date.now()) {
+  holds.set(ip, [...(holds.get(ip) ?? []), now]);
+  if (holds.size > 5000) holds.clear();
+}

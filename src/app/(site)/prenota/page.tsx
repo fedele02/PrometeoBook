@@ -5,6 +5,7 @@ import { telHref } from "@/lib/site";
 import { BookingWizard } from "@/components/booking/BookingWizard";
 import { MyBookings } from "@/components/booking/MyBookings";
 import { isWhatsappAuto } from "@/lib/whatsapp";
+import { isStripeEnabled } from "@/lib/payments";
 
 // booking a new number waits for WhatsApp's answer (up to 20 s, see verifyGuestPhone)
 export const maxDuration = 60;
@@ -31,7 +32,7 @@ export default async function BookingPage({ searchParams }: PageProps<"/prenota"
         <div className="mt-8">
           <MyBookings />
           {settings.booking.enabled ? (
-            <BookingWizard key={eventSlug} settings={settings} whatsappAuto={isWhatsappAuto(settings)} eventSlug={eventSlug} />
+            <BookingWizard key={eventSlug} settings={settings} whatsappAuto={isWhatsappAuto(settings)} eventSlug={eventSlug} payments={isStripeEnabled()} />
           ) : (
             <div className="border border-ink/15 bg-white p-8 text-center">
               <p className="text-xl">Le prenotazioni online sono momentaneamente sospese.</p>

@@ -4,7 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { isOnlyEventSlot, slotOf, withEvents } from "../event";
 import { seedCategories, seedDishes, seedSettings } from "../seed";
-import { isActive, phoneKey } from "../customers";
+import { holdsSeats, phoneKey } from "../customers";
 import { serviceLabel } from "../time";
 import { newShortCode, SHORT_CODE_ALPHABET, SHORT_CODE_LENGTH } from "../short-code";
 import type { BirthdayContact, Booking, Category, Dish, ErrorLog, PushDevice, Settings, WhatsappMessage } from "../types";
@@ -77,7 +77,7 @@ const mutate = (fn: (db: Db) => void | Promise<void>) =>
 /** guests holding seats in the service (lunch or dinner) of a date and time */
 const taken = (db: Db, date: string, time: string, ignoreId?: string) =>
   db.bookings
-    .filter((b) => b.date === date && serviceLabel(b.time) === serviceLabel(time) && isActive(b) && b.id !== ignoreId)
+    .filter((b) => b.date === date && serviceLabel(b.time) === serviceLabel(time) && holdsSeats(b) && b.id !== ignoreId)
     .reduce((n, b) => n + b.people, 0);
 
 const byPos = <T extends { position: number }>(a: T, b: T) => a.position - b.position;
@@ -135,7 +135,7 @@ export const localRepo: Repo = {
   async coversByTime(date, ignoreId) {
     const out: Record<string, number> = {};
     for (const b of (await read()).bookings)
-      if (b.date === date && isActive(b) && b.id !== ignoreId) out[b.time] = (out[b.time] ?? 0) + b.people;
+      if (b.date === date && holdsSeats(b) && b.id !== ignoreId) out[b.time] = (out[b.time] ?? 0) + b.people;
     return out;
   },
   createBooking: (nb, maxCovers, eventMax) =>
@@ -146,7 +146,7 @@ export const localRepo: Repo = {
       if (maxCovers !== null && taken(db, nb.date, nb.time) + nb.people > maxCovers) throw new SlotFullError();
       if (nb.event_id && eventMax && eventMax > 0) {
         const held = db.bookings
-          .filter((b) => b.event_id === nb.event_id && b.date === nb.date && serviceLabel(b.time) === serviceLabel(nb.time) && isActive(b))
+          .filter((b) => b.event_id === nb.event_id && b.date === nb.date && serviceLabel(b.time) === serviceLabel(nb.time) && holdsSeats(b))
           .reduce((n, b) => n + b.people, 0);
         if (held + nb.people > eventMax) throw new SlotFullError(true);
       }
@@ -174,6 +174,20 @@ export const localRepo: Repo = {
         b.status = status;
         b.guest_change = null;
       }
+    }),
+  setBookingPayment: (id, payment, status, from) =>
+    locked(async () => {
+      const db = await read();
+      const b = db.bookings.find((x) => x.id === id);
+      // only from the expected state: a webhook arriving twice changes nothing the second time
+      if (!b || (from && b.payment?.status !== from)) return null;
+      b.payment = payment;
+      if (status) {
+        b.status = status;
+        b.guest_change = null;
+      }
+      await write(db);
+      return b;
     }),
   deleteBooking: (id) => mutate((db) => void (db.bookings = db.bookings.filter((b) => b.id !== id))),
   async countBookingsByPhone(phone, sinceIso) {

@@ -4,14 +4,14 @@ import { repo } from "@/lib/data";
 import { addDays, romeNow } from "@/lib/time";
 import { isWhatsappAuto } from "@/lib/whatsapp";
 import { RequestsList, type RequestDay } from "@/components/admin/RequestsList";
+import { listBookingsSwept } from "@/app/gestore-prometeo-2026/bookings";
 
 export const metadata = { title: "Richieste" };
 
 /** Every request waiting for an answer, from today on, grouped by day. */
 export default async function RequestsPage() {
   const today = romeNow().date;
-  const r = repo();
-  const [settings, all] = await Promise.all([r.getSettings(), r.listBookings(addDays(today, -730), addDays(today, 400))]);
+  const [settings, all] = await Promise.all([repo().getSettings(), listBookingsSwept(addDays(today, -730), addDays(today, 400))]);
 
   const days = new Map<string, RequestDay>();
   for (const b of all) {

@@ -1,11 +1,15 @@
 "use server";
 
+import { headers } from "next/headers";
 import { after } from "next/server";
 import { z } from "zod";
 import { BIRTHDAY_CONSENT, isBirthdayKey } from "@/lib/birthday";
 import { birthdayDatesFor, findInvite } from "@/lib/birthday-booking";
-import { blocked, clientIp, miss } from "@/lib/guess-guard";
-import { birthdayStatus, coversByService, guestCanManage, isActive, onlineStatus, phoneKey, sameServiceBooking } from "@/lib/customers";
+import { blocked, clientIp, countHold, miss, tooManyHolds } from "@/lib/guess-guard";
+import { birthdayStatus, coversByService, guestCanManage, holdsSeats, onlineStatus, phoneKey, sameServiceBooking } from "@/lib/customers";
+import { DEPOSIT_MAX_PEOPLE, depositAmounts, needsDeposit, refundUntil } from "@/lib/deposit";
+import { cancelWithDeposit, expireUnpaid, isStripeEnabled, resumeCheckout, startCheckout, syncPayment } from "@/lib/payments";
+import { SITE_URL } from "@/lib/site";
 import { repo } from "@/lib/data";
 import { OnlyEventError, SlotFullError } from "@/lib/data/repo";
 import { eventServices, eventsOnDate, slotOf, type EventSlot } from "@/lib/event";
@@ -14,7 +18,7 @@ import { announce } from "@/lib/events";
 import { isWhatsappAuto, sendWhatsappOrAlert, verifyGuestPhone } from "@/lib/whatsapp";
 import { promotionFor } from "@/lib/promotions";
 import { dayState, formatDateLong, isBookableDate, isValidDate, serviceLabel, slotsForDate } from "@/lib/time";
-import type { AppliedPromotion, EventService, EventSettings, OnlineStatus, Settings } from "@/lib/types";
+import type { AppliedPromotion, BookingPayment, EventService, EventSettings, OnlineStatus, Settings } from "@/lib/types";
 import { logError } from "@/lib/errors";
 
 /** `promo`: discount of that time in percent (0 = none) */
@@ -98,7 +102,7 @@ export async function getEventAvailability(eventId: string, date: string, people
     closed: false,
     services: services.map((svc) => {
       const cap = eventMaxCovers(e, slotName(svc.label));
-      const held = day.filter((b) => b.event_id === e.id && isActive(b) && serviceLabel(b.time) === svc.label).reduce((n, b) => n + b.people, 0);
+      const held = day.filter((b) => b.event_id === e.id && holdsSeats(b) && serviceLabel(b.time) === svc.label).reduce((n, b) => n + b.people, 0);
       const eventFull = cap > 0 && held + people > cap;
       const full = eventFull || (taken[svc.label] ?? 0) + people > max;
       return { label: svc.label, full, eventFull, slots: svc.times.map((time) => ({ time, free: !full, promo: 0 })) };
@@ -120,6 +124,15 @@ const bookingSchema = z.object({
   event: z.string().max(80).optional(),
   name: z.string().trim().min(2, "Scrivi il tuo nome").max(80),
   phone,
+  /** required for an event with a caparra: Stripe sends the receipt there */
+  email: z
+    .string()
+    .trim()
+    .max(120)
+    .default("")
+    .refine((v) => v === "" || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v), "Controlla l'indirizzo email"),
+  /** the conditions of the caparra were accepted (event with a caparra only) */
+  depositTerms: z.boolean().default(false),
   notes: z.string().trim().max(500).default(""),
   privacy: z.literal(true, { error: "Serve il consenso per gestire la prenotazione" }),
   // optional, only with its own consent: "MM-DD" (day and month, never the year)
@@ -131,8 +144,11 @@ const bookingSchema = z.object({
 
 export type BookingInput = z.input<typeof bookingSchema>;
 export type BookingResult =
-  /** status: confirmed at once (small party) or a request for the staff; promotion: the discount saved on it */
-  | { ok: true; token: string; status: OnlineStatus; promotion: AppliedPromotion | null }
+  /**
+   * status: confirmed at once (small party) or a request for the staff; promotion: the discount saved on it;
+   * checkoutUrl: event with a caparra, the booking waits for the payment on this Stripe page
+   */
+  | { ok: true; token: string; status: OnlineStatus; promotion: AppliedPromotion | null; checkoutUrl?: string }
   /** notOnWhatsapp: the number is not on WhatsApp, nothing was booked (the guest corrects it or calls) */
   | { ok: false; error: string; field?: string; slotFull?: boolean; notOnWhatsapp?: true; onlyEvent?: true };
 
@@ -191,6 +207,15 @@ export async function submitBooking(input: BookingInput): Promise<BookingResult>
   const invalid = await checkSlot(s, b, undefined, b.event ? b.event : null);
   if (invalid) return { ok: false, ...invalid };
 
+  // an event with a caparra: paid online with Stripe before the table is booked
+  const deposit = !!event && needsDeposit(event);
+  if (deposit) {
+    if (!isStripeEnabled()) return { ok: false, error: "La prenotazione online di questo evento non è disponibile: chiamaci per prenotare." };
+    if (!b.email) return { ok: false, error: "Scrivi la tua email: lì ti arriva la ricevuta della caparra.", field: "email" };
+    if (!b.depositTerms) return { ok: false, error: "Per continuare accetta le condizioni della caparra.", field: "depositTerms" };
+    if (b.people > DEPOSIT_MAX_PEOPLE) return { ok: false, error: `Per gruppi di più di ${DEPOSIT_MAX_PEOPLE} persone chiamaci: prenotiamo noi per te.` };
+  }
+
   // simple abuse guard: max 4 online bookings per phone number per day
   const since = new Date(Date.now() - 864e5).toISOString();
   if ((await r.countBookingsByPhone(b.phone, since)) >= 4)
@@ -198,21 +223,53 @@ export async function submitBooking(input: BookingInput): Promise<BookingResult>
 
   // small parties are confirmed at once, larger ones wait for the staff;
   // a service with no room left refuses the booking ("siamo al completo")
-  const status = onlineStatus(s, b.people);
+  const online = onlineStatus(s, b.people);
   // the discount of that date and time, saved on the booking as it is now
   // (an event has its own fixed menu: no promotion)
   const promotion = event ? null : promotionFor(s, b.date, b.time);
-  // new numbers are checked on WhatsApp before the booking stands; known ones go straight through
+  // new numbers are checked on WhatsApp before the booking stands; known ones go straight through.
+  // Not with a caparra: the guest pays and takes the risk of a wrong number (the summary shows it clearly)
   const ip = await clientIp();
-  const verify = isWhatsappAuto(s) && !(await r.isKnownPhone(b.phone).catch(() => false));
+  const verify = !deposit && isWhatsappAuto(s) && !(await r.isKnownPhone(b.phone).catch(() => false));
   if (verify && blocked(ip)) return { ok: false, error: "Troppi tentativi con numeri non validi. Riprova più tardi o chiamaci." };
+  if (deposit && tooManyHolds(ip)) return { ok: false, error: "Hai già aperto diversi pagamenti: completa quello in corso o riprova tra mezz'ora. Per aiuto chiamaci." };
   try {
+    // a payment left halfway by the same guest for this service: its seats go back before booking again
+    if (deposit) {
+      await releaseAbandoned(b.phone, b.email, b.date, b.time);
+      countHold(ip);
+    }
     const booking = await r.createBooking(
-      { date: b.date, time: b.time, people: b.people, name: b.name, phone: b.phone, email: "", notes: b.notes, status, source: "web", promotion, ...(event ? { event_id: event.id } : {}) },
+      {
+        date: b.date,
+        time: b.time,
+        people: b.people,
+        name: b.name,
+        phone: b.phone,
+        email: deposit ? b.email : "",
+        notes: b.notes,
+        status: deposit ? "awaiting_payment" : online,
+        source: "web",
+        promotion,
+        ...(event ? { event_id: event.id } : {}),
+        ...(deposit ? { payment: newPayment(event, b.people, b.date) } : {}),
+      },
       s.booking.maxCoversPerService,
       event ? eventMaxCovers(event, slotOf(b.time)) : null,
     );
-    const kind = status === "confirmed" ? "confirmed" : "requested";
+    if (deposit) {
+      // nobody is told anything until Stripe says it is paid (webhook or the guest's return)
+      try {
+        const checkoutUrl = await startCheckout(booking, s, await siteOrigin());
+        if (b.birthdayConsent && s.birthday.enabled) after(() => saveBirthdayConsent(b));
+        return { ok: true, token: booking.manage_token, status: "pending", promotion: null, checkoutUrl };
+      } catch (e) {
+        await r.deleteBooking(booking.id).catch(() => undefined);
+        await logError("Pagina di pagamento Stripe non aperta", e, { date: b.date, event: event.id });
+        return { ok: false, error: "Il pagamento non è disponibile in questo momento. Riprova tra qualche minuto o chiamaci." };
+      }
+    }
+    const kind = online === "confirmed" ? "confirmed" : "requested";
     // the seats are held while WhatsApp answers; the staff hear of the booking only once it stands
     if (verify && (await verifyGuestPhone(kind, booking, s)) === "notOnWhatsapp") {
       miss(ip);
@@ -227,12 +284,12 @@ export async function submitBooking(input: BookingInput): Promise<BookingResult>
     }
     after(() =>
       Promise.all([
-        announce({ type: status === "confirmed" ? "autoConfirmed" : "requested", booking }),
+        announce({ type: online === "confirmed" ? "autoConfirmed" : "requested", booking }),
         verify ? null : sendWhatsappOrAlert(kind, booking, s),
         s.birthday.enabled && b.birthdayConsent ? saveBirthdayConsent(b) : null,
       ]),
     );
-    return { ok: true, token: booking.manage_token, status, promotion: booking.promotion ?? promotion };
+    return { ok: true, token: booking.manage_token, status: online, promotion: booking.promotion ?? promotion };
   } catch (e) {
     if (e instanceof SlotFullError) return { ok: false, error: e.event ? eventFullMessage : fullMessage(b.time), field: "time", slotFull: true };
     if (e instanceof OnlyEventError) return { ok: false, error: "Per questa sera è disponibile solo il menù dell'evento. Scegli il menù per prenotare.", field: "date", onlyEvent: true };
@@ -400,8 +457,88 @@ export async function cancelMyBooking(token: string): Promise<GuestResult> {
   const [s, b] = await Promise.all([r.getSettings(), r.getBookingByToken(token)]);
   if (!b) return { ok: false, error: "Prenotazione non trovata." };
   if (b.status === "cancelled") return { ok: true };
+  // not paid yet: the guest lets the seats go (nobody was told about it)
+  if (b.status === "awaiting_payment") {
+    await expireUnpaid(b).catch((e) => logError("Prenotazione non pagata non annullata", e, { booking: b.id }));
+    if ((await r.getBooking(b.id))?.status !== "confirmed") return { ok: true };
+    return cancelMyBooking(token); // paid at the last moment: cancelled as a paid booking
+  }
   if (!guestCanManage(b, s)) return { ok: false, error: TOO_LATE };
+  if (b.payment) {
+    // refunded until the deadline, kept by the restaurant after it
+    const res = await cancelWithDeposit(b, "guest");
+    if (!res.ok) return res;
+    after(() => announce({ type: "cancelledByGuest", booking: res.booking }));
+    return { ok: true };
+  }
   await r.setBookingStatus(b.id, "cancelled");
   after(() => announce({ type: "cancelledByGuest", booking: { ...b, status: "cancelled" } }));
   return { ok: true };
+}
+
+// ---------- the caparra of an event booking ----------
+
+/** The caparra agreed when booking: amounts, refund deadline, conditions accepted now. */
+function newPayment(e: EventSettings, people: number, date: string): BookingPayment {
+  const { price_cents, total_cents, percent, deposit_cents } = depositAmounts(e, people);
+  return {
+    status: "awaiting",
+    price_cents,
+    total_cents,
+    percent,
+    deposit_cents,
+    refund_until: refundUntil(e, date),
+    terms_at: new Date().toISOString(),
+    session_id: "",
+    payment_intent: null,
+    paid_at: null,
+    closed_at: null,
+  };
+}
+
+/**
+ * Bookings of the same guest still waiting for payment in the same service: let go before a new try.
+ * Same phone AND same e-mail (the phone is not verified: a stranger typing it must not stop someone else's payment).
+ */
+async function releaseAbandoned(phone: string, email: string, date: string, time: string) {
+  const key = phoneKey(phone);
+  const mail = email.trim().toLowerCase();
+  const mine = (await repo().listBookings(date, date)).filter(
+    (x) =>
+      x.status === "awaiting_payment" &&
+      phoneKey(x.phone) === key &&
+      x.email.trim().toLowerCase() === mail &&
+      serviceLabel(x.time) === serviceLabel(time),
+  );
+  for (const x of mine) await expireUnpaid(x).catch((e) => logError("Pagamento abbandonato non chiuso", e, { booking: x.id }));
+}
+
+/**
+ * Address of the site the guest is on, where Stripe sends them back (the link carries their private token):
+ * only our own addresses — the site, this Vercel deployment, or localhost in development — never any host header.
+ */
+async function siteOrigin() {
+  const host = (await headers()).get("host") ?? "";
+  const local = process.env.NODE_ENV !== "production" && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+  if (local) return `http://${host}`;
+  const ours = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL].filter(Boolean);
+  if (ours.includes(host)) return `https://${host}`;
+  return SITE_URL;
+}
+
+export type PaymentResume = { ok: true; url: string } | { ok: false; error: string };
+
+/** The guest came back without paying: the same Stripe page again, while the seats are held. */
+export async function resumePayment(token: string): Promise<PaymentResume> {
+  const b = await repo().getBookingByToken(token);
+  if (!b || b.status !== "awaiting_payment") return { ok: false, error: "Questa prenotazione non è più in attesa di pagamento." };
+  try {
+    const url = await resumeCheckout(b);
+    if (url) return { ok: true, url };
+    await syncPayment(b);
+  } catch (e) {
+    await logError("Pagina di pagamento non riaperta", e, { booking: b.id });
+    return { ok: false, error: "Il pagamento non è disponibile in questo momento. Riprova tra qualche minuto o chiamaci." };
+  }
+  return { ok: false, error: "Il tempo per pagare è scaduto e il posto non è più riservato. Puoi prenotare di nuovo." };
 }

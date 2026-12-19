@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPublicContent } from "@/lib/data";
+import { depositAmounts, money, needsDeposit } from "@/lib/deposit";
 import { eventPeriodLabel } from "@/lib/event";
+import { isStripeEnabled } from "@/lib/payments";
+import { telHref } from "@/lib/site";
+import type { EventSettings } from "@/lib/types";
 import { Ornament } from "@/components/Logo";
 import { dayName, EVENT_TEXT, eventHref, eventLimited, eventPrice, type EventLang } from "./eventText";
 import { EventActions, EventPosterZoom } from "./EventPageParts";
@@ -74,6 +78,8 @@ export async function EventPage({ slug, lang }: { slug: string; lang: EventLang 
             )}
           </dl>
 
+          {needsDeposit(event) && <DepositNote event={event} lang={lang} phone={isStripeEnabled() ? "" : settings.phone} />}
+
           {eventLimited(event) && (
             <p className="mt-6 border border-gold/50 px-4 py-3 text-[0.95rem] leading-snug text-cream">
               <span className="label mr-2 text-[0.68rem] text-gold">{t.limited}</span>
@@ -98,6 +104,62 @@ export async function EventPage({ slug, lang }: { slug: string; lang: EventLang 
           </Link>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** "Non è un costo in più": bold, gold underline, so nobody reads the caparra as a surcharge. */
+const NOT_EXTRA = "font-semibold text-cream underline decoration-gold decoration-2 underline-offset-4";
+
+/**
+ * The caparra of the event, before the guest starts booking (the full conditions come before paying).
+ * `phone`: online payments are not set up, the event is booked by calling.
+ */
+function DepositNote({ event, lang, phone }: { event: EventSettings; lang: EventLang; phone: string }) {
+  const one = money(depositAmounts(event, 1).deposit_cents, lang);
+  const days = event.refund_days;
+  return (
+    <div className="mt-6 border-l-2 border-gold px-4 py-3 text-[0.98rem] leading-snug text-cream/90">
+      <p className="label text-[0.68rem] text-gold">{lang === "en" ? "Confirmation deposit" : "Caparra confirmatoria"}</p>
+      {lang === "en" ? (
+        <>
+          <p className="mt-2">
+            To book, you pay a {event.deposit_percent}% deposit online ({one} per person).
+          </p>
+          {/* the point guests must not miss, in plain sight */}
+          <p className="mt-2">
+            <strong className={NOT_EXTRA}>It is not an extra charge:</strong> when you pay the bill at the end of your meal, we take it off, so
+            you only pay the rest.
+          </p>
+          <p className="mt-2">
+            Cancel up to {days} {days === 1 ? "day" : "days"} before the evening and it is refunded; after that, or if you do not show up, it is
+            kept by the restaurant.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="mt-2">
+            Per prenotare si versa online una caparra del {event.deposit_percent}% ({one} a persona).
+          </p>
+          {/* the point guests must not miss, in plain sight */}
+          <p className="mt-2">
+            <strong className={NOT_EXTRA}>Non è un costo in più:</strong> quando a fine pasto paghi il conto al ristorante, la caparra viene
+            scalata e paghi solo il resto.
+          </p>
+          <p className="mt-2">
+            Se disdici fino a {days} {days === 1 ? "giorno" : "giorni"} prima della serata ti viene rimborsata; dopo, o se non ti presenti, resta
+            al ristorante.
+          </p>
+        </>
+      )}
+      {phone && (
+        <p className="mt-2 font-semibold text-cream">
+          {lang === "en" ? "To book this event, call us: " : "Per prenotare questo evento chiamaci: "}
+          <a href={telHref(phone)} className="whitespace-nowrap text-gold underline underline-offset-4">
+            {phone}
+          </a>
+        </p>
+      )}
     </div>
   );
 }

@@ -111,6 +111,13 @@ export type EventSettings = {
   service: EventService;
   /** euro per person, with cents allowed; 0 = not shown */
   price: number;
+  /**
+   * caparra confirmatoria paid online with Stripe to book, in percent of the menu (price × guests);
+   * 0 = no caparra, the event is booked like a normal table. Needs a price and Stripe configured.
+   */
+  deposit_percent: number;
+  /** the caparra is refunded if the guest cancels up to this many days before the evening (until 23:59 of that day) */
+  refund_days: number;
   /** seats for the event per service, 0 = no limit */
   max_covers_lunch: number;
   max_covers_dinner: number;
@@ -249,8 +256,38 @@ export type MenuData = {
  * confirmed → accepted by the staff (or taken by phone)
  * declined  → refused by the staff
  * cancelled → cancelled by the guest or by the staff
+ * awaiting_payment → event booking waiting for the caparra on Stripe: holds its seats for
+ *   PAYMENT_HOLD_MINUTES, then counts for nothing; confirmed only when the payment succeeds
  */
-export type BookingStatus = "pending" | "confirmed" | "declined" | "cancelled";
+export type BookingStatus = "pending" | "confirmed" | "declined" | "cancelled" | "awaiting_payment";
+
+/**
+ * awaiting → paid on Stripe → refunded (cancelled in time, or by the restaurant) or retained (cancelled late);
+ * expired: the guest never paid, the booking was cancelled.
+ */
+export type PaymentStatus = "awaiting" | "paid" | "refunded" | "retained" | "expired";
+
+/** The caparra confirmatoria of an event booking, as agreed when booking (amounts in euro cents). */
+export type BookingPayment = {
+  status: PaymentStatus;
+  /** menu price per guest */
+  price_cents: number;
+  /** price × guests */
+  total_cents: number;
+  percent: number;
+  /** the caparra paid online, deducted from the bill at the restaurant */
+  deposit_cents: number;
+  /** "YYYY-MM-DD" (Rome): cancelling until 23:59 of this day gives the caparra back */
+  refund_until: string;
+  /** when the guest accepted the conditions of the caparra (ISO) */
+  terms_at: string;
+  /** Stripe Checkout session and payment */
+  session_id: string;
+  payment_intent: string | null;
+  paid_at: string | null;
+  /** refunded or retained (ISO) */
+  closed_at: string | null;
+};
 
 export type Booking = {
   id: string;
@@ -291,6 +328,8 @@ export type Booking = {
    * 2026-12-13 migration has run).
    */
   event_id?: string | null;
+  /** caparra paid online for an event booking; null otherwise (missing until the 2026-12-19 migration has run) */
+  payment?: BookingPayment | null;
 };
 
 export type NewBooking = Omit<Booking, "id" | "created_at" | "manage_token" | "short_code" | "guest_change">;

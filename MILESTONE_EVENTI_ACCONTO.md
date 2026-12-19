@@ -1,6 +1,26 @@
 # Milestone: eventi multipli con menu a prezzo fisso e acconto
 
-Stato: **Fasi 1 e 2 sviluppate il 13/12/2026** (eventi multipli, vetrina, prenotazione per evento, flag "Solo menu evento"), senza pagamento. Restano da fare: anteprima su cellulare e del calendario nel form, riga evento nel WhatsApp del tavolo normale, prova su Supabase reale e su browser, **fasi 3–6 (caparra, Stripe, rimborsi)**. Nel codice non c'è nessun campo di caparra: percentuale, termine di rimborso e stati di pagamento si aggiungono in Fase 3.
+Stato:
+- **Fasi 1 e 2 sviluppate il 13/12/2026**: eventi multipli, vetrina, prenotazione per evento, flag "Solo menu evento".
+- **Fasi 3, 4 e 5 sviluppate il 19/12/2026**: caparra confirmatoria con Stripe Checkout, disdetta con rimborso o trattenuta, Gestione.
+- **Collaudo in locale**: database JSON e Stripe sandbox vera, con browser automatico a 375 px. Sono passate 31 verifiche su 31, ripetute dopo la revisione di sicurezza:
+  - pagamento con carta di test e ritorno al sito;
+  - webhook con firma valida, ripetuta e manomessa;
+  - rimborso entro il termine e trattenuta oltre;
+  - pagamento abbandonato e ripreso, posti tenuti durante il pagamento;
+  - annullamento dallo staff con trattenuta;
+  - annullamento della serata con rimborso di tutte le caparre;
+  - evento senza caparra invariato;
+  - limite di 4 pagamenti aperti per indirizzo.
+- **Restano da fare**:
+  - eseguire la migrazione `2026-12-19_caparra-eventi.sql` su Supabase e riprovare lì;
+  - creare il webhook nella Dashboard Stripe;
+  - approvare i testi;
+  - modello WhatsApp con la caparra;
+  - passaggio all'account live;
+  - i punti aperti delle Fasi 1–2 e la modifica delle persone online (Fase 4, vedi sotto).
+
+**Decisione presa**: il versamento si chiama **caparra confirmatoria** (art. 1385 c.c.). Il cliente lo vuole spiegato in italiano e in inglese: è detratto dal conto al ristorante, viene rimborsato se si disdice entro il giorno fissato per l'evento e resta al ristorante dopo.
 
 ## Obiettivo
 
@@ -137,36 +157,36 @@ Il cliente deve capire cosa paga prima di pagare. Nel wizard evento, nel riepilo
 - [x] Rifiuto lato server delle prenotazioni normali nei servizi solo-menu (anche nelle funzioni SQL di disponibilità in `supabase/schema.sql`)
 
 ### Fase 3: pagamento con Stripe (modalità test)
-- [ ] `Booking`: collegamento all'evento, totale, acconto, stato pagamento, id pagamento (`schema.sql` + migrazione)
-- [ ] Stati pagamento: `in attesa → pagato → rimborsato / trattenuto`
-- [ ] Tabella pagamenti per lo storico
-- [ ] Wizard con riepilogo acconto e checkbox condizioni obbligatoria
-- [ ] Redirect a Stripe Checkout (carta, Apple Pay, Google Pay) e pagina di ritorno
-- [ ] Webhook Stripe (fonte di verità): pagamento riuscito, sessione scaduta, rimborso; idempotente
-- [ ] Controllo capienza al momento del pagamento, non solo all'apertura della pagina
-- [ ] Nessuna verifica WhatsApp del numero per le prenotazioni evento; email obbligatoria; riepilogo con numero ben visibile
-- [ ] Prenotazione evento confermata solo dal webhook di pagamento riuscito; fino ad allora stato "in attesa", posto tenuto 15–30 minuti
-- [ ] Riepilogo con menu, acconto, saldo in sala e frase "detratto dal conto finale"
-- [ ] Evento non prenotabile online se Stripe non è configurato (pagina informativa con telefono)
+- [x] `Booking`: collegamento all'evento, totale, acconto, stato pagamento, id pagamento (`schema.sql` + migrazione)
+- [x] Stati pagamento: `in attesa → pagato → rimborsato / trattenuto` (più `scaduto` per chi non paga); stato prenotazione `awaiting_payment`
+- [x] Storico del pagamento: colonna `payment` (jsonb) sulla prenotazione, con importi, termine, accettazione delle condizioni, sessione e pagamento Stripe. Scelta al posto di una tabella a parte: un pagamento per prenotazione, lo storico completo resta nella Dashboard Stripe
+- [x] Wizard con riepilogo acconto e checkbox condizioni obbligatoria
+- [x] Redirect a Stripe Checkout (carta, Apple Pay, Google Pay) e pagina di ritorno
+- [x] Webhook Stripe (fonte di verità): pagamento riuscito, sessione scaduta, rimborso; idempotente
+- [x] Controllo capienza al momento del pagamento, non solo all'apertura della pagina
+- [x] Nessuna verifica WhatsApp del numero per le prenotazioni evento; email obbligatoria; riepilogo con numero ben visibile
+- [x] Prenotazione evento confermata solo a pagamento riuscito (webhook, o la pagina del cliente che chiede a Stripe); fino ad allora "in attesa di pagamento", posti tenuti 30 minuti (35 nel database, per un webhook in ritardo)
+- [x] Riepilogo con menu, acconto, saldo in sala e frase "detratto dal conto finale"
+- [x] Evento non prenotabile online se Stripe non è configurato (pagina informativa con telefono)
 
 ### Fase 4: disdetta e rimborso
-- [ ] Pagina privata `/prenotazione/<token>`: acconto, scadenza rimborso, bottone disdici
-- [ ] Rimborso automatico entro il termine, trattenuta oltre
-- [ ] Aumento persone con pagamento del 30% sulla differenza (controllo capienza); riduzione **senza rimborso**: il credito si detrae dal conto in sala
-- [ ] Rimborso manuale e annullamento evento in Gestione
-- [ ] In Gestione, per ogni prenotazione evento: acconto pagato, campo **"persone presenti"** da compilare in sala, e **saldo da incassare** calcolato (presenti × prezzo − acconto, minimo 0). A fine serata il locale batte **un solo scontrino sul totale** e indica quanto è già stato pagato online
+- [x] Pagina privata `/prenotazione/<token>`: acconto, scadenza rimborso, bottone disdici
+- [x] Rimborso automatico entro il termine, trattenuta oltre
+- [ ] Aumento persone con pagamento del 30% sulla differenza (controllo capienza); riduzione **senza rimborso**: il credito si detrae dal conto in sala. **Non fatto**: per ora le modifiche di una prenotazione evento passano dal telefono (come previsto nei Rischi)
+- [x] Rimborso manuale e annullamento evento in Gestione
+- [~] In Gestione, per ogni prenotazione evento: acconto pagato e **saldo da incassare** (fatto, sulle persone prenotate); **manca** il campo "persone presenti" da compilare in sala. Saldo da incassare calcolato (presenti × prezzo − acconto, minimo 0). A fine serata il locale batte **un solo scontrino sul totale** e indica quanto è già stato pagato online
 
 ### Fase 5: Gestione e notifiche
-- [ ] Elenco prenotazioni per evento con colonna pagamento
-- [ ] Totale incassato e coperti per evento e per servizio
-- [ ] WhatsApp ed email: conferma con pagamento, promemoria, rimborso eseguito, evento annullato
+- [x] Elenco prenotazioni per evento con colonna pagamento
+- [x] Totale incassato e coperti per evento e per servizio
+- [~] WhatsApp ed email: la conferma e l'annullamento partono con i modelli attuali, Stripe manda la ricevuta via email; **manca** un modello WhatsApp con caparra e saldo (da approvare da Meta) e il promemoria
 
 ### Fase 6: collaudo
-- [ ] Prova end-to-end con carte di test Stripe e wallet in test
+- [x] Prova end-to-end con carte di test Stripe (in locale, 31 verifiche). Wallet (Apple/Google Pay) da provare su un telefono vero
 - [ ] Prova con due eventi attivi insieme e con evento solo pranzo / solo cena / entrambi
-- [ ] Verifica su cellulare (320–430 px)
+- [x] Verifica su cellulare (375 px, schermate del collaudo); da ripetere a 320 px su un telefono vero
 - [ ] Passaggio in produzione
-- [ ] Aggiornare README, design system, `.env.example`, sezione Vercel, grafo
+- [x] Aggiornare README, design system, `.env.example`, sezione Vercel, grafo
 
 ## Prenotazioni già presenti nelle date dell'evento
 

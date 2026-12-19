@@ -1,13 +1,16 @@
 import { repo } from "@/lib/data";
 import { isSupabaseEnabled } from "@/lib/supabase/env";
 import { logError } from "@/lib/errors";
+import { isStripeEnabled, sweepUnpaid } from "@/lib/payments";
+import { addDays, romeNow } from "@/lib/time";
 
 const LOG_DAYS = 30;
 
 /**
  * Vercel Cron (vercel.json), once a day: one small read on the database so a
  * free Supabase project never counts as inactive and gets paused. It also
- * trims the error log (Gestione → Log errori) to the last 30 days.
+ * trims the error log (Gestione → Log errori) to the last 30 days and lets go the event bookings whose
+ * caparra was never paid (normally closed by the Stripe webhook already).
  * With CRON_SECRET set on Vercel, Vercel sends it as a Bearer token and any other
  * caller is refused.
  */
@@ -23,6 +26,11 @@ export async function GET(req: Request) {
     await r.getSettings();
     // the error log keeps the last 30 days
     await r.clearErrorLogs(new Date(Date.now() - LOG_DAYS * 864e5).toISOString()).catch((e) => logError("Pulizia del log errori non riuscita", e));
+    // only for Vercel's own call (CRON_SECRET set): an open URL must not trigger Stripe calls
+    if (secret && isStripeEnabled()) {
+      const today = romeNow().date;
+      await sweepUnpaid(await r.listBookings(addDays(today, -1), addDays(today, 400))).catch((e) => logError("Pulizia dei pagamenti scaduti non riuscita", e));
+    }
     return Response.json({ ok: true, at: new Date().toISOString() });
   } catch (e) {
     await logError("Cron keepalive: Supabase non risponde", e);
